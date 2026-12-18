@@ -1,0 +1,3659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#061420" />
+  <title>Su Fiziği — Real-Time 3D WebGL2 Water Physics Simulation</title>
+  <style>
+    :root {
+      --glass-bg: rgba(8, 19, 30, 0.58);
+      --glass-bg-hover: rgba(14, 30, 46, 0.72);
+      --glass-border: rgba(180, 228, 255, 0.16);
+      --glass-highlight: rgba(255, 255, 255, 0.08);
+      --accent: #38bdf8;
+      --accent-glow: rgba(56, 189, 248, 0.35);
+      --text-main: #f0f8ff;
+      --text-muted: rgba(210, 232, 248, 0.7);
+      --danger: #fb7185;
+      --radius-lg: 16px;
+      --radius-md: 10px;
+      --radius-sm: 7px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --transition-ui: 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      :root {
+        --transition-ui: 0ms linear;
+      }
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #040d16;
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.4;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #glcanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+    #glcanvas:active {
+      cursor: grabbing;
+    }
+
+    .glass {
+      background: var(--glass-bg);
+      backdrop-filter: blur(18px) saturate(140%);
+      -webkit-backdrop-filter: blur(18px) saturate(140%);
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 12px 38px rgba(0, 0, 0, 0.42), inset 0 1px 0 var(--glass-highlight);
+    }
+
+    /* Top HUD Bar */
+    .hud-top {
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top));
+      left: max(12px, env(safe-area-inset-left));
+      right: max(12px, env(safe-area-inset-right));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+      flex-wrap: wrap;
+    }
+
+    .brand-pill {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 13px;
+      border-radius: 999px;
+    }
+
+    .brand-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent);
+    }
+
+    .brand-title {
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      font-size: 13px;
+    }
+
+    .stats-badge {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      padding-left: 8px;
+      border-left: 1px solid var(--glass-border);
+      white-space: nowrap;
+    }
+
+    /* Buttons */
+    button, .btn {
+      appearance: none;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-bg);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 7px 11px;
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background var(--transition-ui), border-color var(--transition-ui), transform var(--transition-ui), box-shadow var(--transition-ui);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+
+    button:hover {
+      background: var(--glass-bg-hover);
+      border-color: rgba(180, 228, 255, 0.34);
+    }
+
+    button:active {
+      transform: scale(0.97);
+    }
+
+    button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    button.active {
+      background: rgba(56, 189, 248, 0.24);
+      border-color: rgba(56, 189, 248, 0.72);
+      box-shadow: 0 0 16px var(--accent-glow);
+      color: #ffffff;
+    }
+
+    button.icon-btn {
+      padding: 7px 9px;
+      border-radius: 999px;
+    }
+
+    /* Main Control Panel */
+    .control-panel {
+      position: fixed;
+      top: max(62px, calc(env(safe-area-inset-top) + 52px));
+      right: max(12px, env(safe-area-inset-right));
+      width: 312px;
+      max-height: calc(100dvh - 80px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+      border-radius: var(--radius-lg);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      z-index: 25;
+      transition: transform var(--transition-ui), opacity var(--transition-ui);
+    }
+
+    .control-panel.collapsed {
+      transform: translateX(calc(100% + 24px));
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .panel-header {
+      padding: 12px 14px 10px;
+      border-bottom: 1px solid var(--glass-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .panel-header h2 {
+      margin: 0;
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+    }
+
+    .panel-scroll {
+      padding: 12px 14px 16px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .panel-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .panel-scroll::-webkit-scrollbar-thumb {
+      background: rgba(180, 228, 255, 0.22);
+      border-radius: 999px;
+    }
+
+    .section-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .preset-btn {
+      padding: 6px 6px;
+      font-size: 11.5px;
+      border-radius: var(--radius-sm);
+    }
+
+    .segmented {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      padding: 3px;
+      border-radius: var(--radius-md);
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid var(--glass-border);
+    }
+
+    .segmented button {
+      border: none;
+      background: transparent;
+      backdrop-filter: none;
+      padding: 6px 8px;
+      border-radius: 7px;
+    }
+
+    .segmented button.active {
+      background: rgba(56, 189, 248, 0.26);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.16);
+    }
+
+    .control-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .control-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+    }
+
+    .control-val {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--accent);
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(180, 228, 255, 0.16);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #e0f4ff;
+      border: 2px solid var(--accent);
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+      transition: transform 120ms ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #e0f4ff;
+      border: 2px solid var(--accent);
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+    }
+
+    .inline-controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      align-items: center;
+    }
+
+    select {
+      width: 100%;
+      padding: 6px 8px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--glass-border);
+      background: rgba(6, 17, 28, 0.85);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .color-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    input[type="color"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 34px;
+      height: 26px;
+      border: 1px solid var(--glass-border);
+      border-radius: 6px;
+      background: transparent;
+      cursor: pointer;
+      padding: 0;
+    }
+    input[type="color"]::-webkit-color-swatch-wrapper { padding: 2px; }
+    input[type="color"]::-webkit-color-swatch { border-radius: 4px; border: none; }
+
+    .action-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+
+    /* Bottom Hint */
+    .hint-bar {
+      position: fixed;
+      bottom: max(12px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      pointer-events: none;
+      z-index: 15;
+      white-space: nowrap;
+      max-width: calc(100vw - 24px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: opacity 400ms ease;
+    }
+
+    /* Overlays */
+    .overlay-screen {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: radial-gradient(circle at 50% 35%, #0c2238 0%, #040b12 100%);
+      z-index: 100;
+      text-align: center;
+    }
+    .overlay-screen.visible {
+      display: flex;
+    }
+    .overlay-card {
+      max-width: 440px;
+      padding: 28px;
+      border-radius: var(--radius-lg);
+    }
+    .overlay-card h1 {
+      margin: 0 0 10px;
+      font-size: 20px;
+    }
+    .overlay-card p {
+      margin: 0 0 14px;
+      color: var(--text-muted);
+      font-size: 13.5px;
+    }
+
+    @media (max-width: 720px) {
+      .control-panel {
+        top: auto;
+        bottom: max(10px, env(safe-area-inset-bottom));
+        right: max(10px, env(safe-area-inset-right));
+        left: max(10px, env(safe-area-inset-left));
+        width: auto;
+        max-height: 52dvh;
+      }
+      .control-panel.collapsed {
+        transform: translateY(calc(100% + 24px));
+      }
+      .hint-bar {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="glcanvas" aria-label="Interactive 3D WebGL2 Water Physics Simulation"></canvas>
+
+  <!-- Top HUD -->
+  <header class="hud-top">
+    <div class="hud-group">
+      <div class="brand-pill glass">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span class="brand-title">Su Fiziği</span>
+        <span class="stats-badge" id="fpsBadge" aria-live="polite">60 FPS · 512²</span>
+      </div>
+    </div>
+
+    <div class="hud-group">
+      <button type="button" id="btnDropBall" title="Drop a floating object (B)" aria-label="Drop floating ball">
+        <span>Drop Ball</span>
+      </button>
+      <button type="button" id="btnRain" title="Toggle rain mode" aria-pressed="false">
+        <span>Rain</span>
+      </button>
+      <button type="button" id="btnUnderwater" title="Toggle underwater view (U)" aria-pressed="false">
+        <span>Underwater</span>
+      </button>
+      <button type="button" id="btnGyro" title="Toggle device tilt gravity" aria-pressed="false" style="display:none;">
+        <span>Tilt</span>
+      </button>
+      <button type="button" id="btnScreenshot" class="icon-btn" title="Save screenshot PNG" aria-label="Save screenshot">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+      </button>
+      <button type="button" id="btnFullscreen" class="icon-btn" title="Toggle fullscreen (F)" aria-label="Toggle fullscreen">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+      </button>
+      <button type="button" id="btnToggleUI" class="active" title="Show or hide control panel (H)" aria-expanded="true" aria-controls="controlPanel">
+        <span>Controls</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Glass Control Panel -->
+  <aside id="controlPanel" class="control-panel glass" aria-label="Water Simulation Controls">
+    <div class="panel-header">
+      <h2>Physics &amp; Optics</h2>
+      <div style="display:flex; gap:6px;">
+        <button type="button" id="btnPause" title="Pause / Resume (Space)" aria-pressed="false">Pause</button>
+        <button type="button" id="btnReset" title="Reset simulation (R)">Reset</button>
+      </div>
+    </div>
+
+    <div class="panel-scroll">
+      <div>
+        <div class="section-label">Scene Mode</div>
+        <div class="segmented" role="group" aria-label="Scene Mode">
+          <button type="button" id="modePool" class="active">Pool Tank</button>
+          <button type="button" id="modeOcean">FFT Ocean</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-label">Presets</div>
+        <div class="preset-grid">
+          <button type="button" class="preset-btn active" data-preset="calm">Calm Pool</button>
+          <button type="button" class="preset-btn" data-preset="ocean">Ocean</button>
+          <button type="button" class="preset-btn" data-preset="storm">Storm</button>
+          <button type="button" class="preset-btn" data-preset="tsunami">Tsunami</button>
+          <button type="button" class="preset-btn" data-preset="honey">Honey</button>
+          <button type="button" class="preset-btn" data-preset="jelly">Jelly</button>
+        </div>
+      </div>
+
+      <div class="control-row">
+        <div class="control-meta">
+          <label for="slWaveHeight">Wave Height / Force</label>
+          <span class="control-val" id="valWaveHeight">1.00</span>
+        </div>
+        <input type="range" id="slWaveHeight" min="0.1" max="2.5" step="0.05" value="1.0" />
+      </div>
+
+      <div class="control-row">
+        <div class="control-meta">
+          <label for="slDamping">Damping</label>
+          <span class="control-val" id="valDamping">0.18</span>
+        </div>
+        <input type="range" id="slDamping" min="0.01" max="2.0" step="0.01" value="0.18" />
+      </div>
+
+      <div class="control-row">
+        <div class="control-meta">
+          <label for="slViscosity">Viscosity</label>
+          <span class="control-val" id="valViscosity">0.05</span>
+        </div>
+        <input type="range" id="slViscosity" min="0.0" max="1.0" step="0.01" value="0.05" />
+      </div>
+
+      <div class="control-row">
+        <div class="control-meta">
+          <label for="slWind">Wind Speed</label>
+          <span class="control-val" id="valWind">12 m/s</span>
+        </div>
+        <input type="range" id="slWind" min="0" max="35" step="0.5" value="12" />
+      </div>
+
+      <div class="control-row">
+        <div class="control-meta">
+          <label for="slWindDir">Wind Direction</label>
+          <span class="control-val" id="valWindDir">35°</span>
+        </div>
+        <input type="range" id="slWindDir" min="0" max="360" step="1" value="35" />
+      </div>
+
+      <div class="control-row">
+        <div class="control-meta">
+          <label for="slChoppiness">Choppiness</label>
+          <span class="control-val" id="valChoppiness">1.15</span>
+        </div>
+        <input type="range" id="slChoppiness" min="0.0" max="2.2" step="0.05" value="1.15" />
+      </div>
+
+      <div class="control-row">
+        <div class="control-meta">
+          <label for="slClarity">Water Clarity</label>
+          <span class="control-val" id="valClarity">0.78</span>
+        </div>
+        <input type="range" id="slClarity" min="0.05" max="1.0" step="0.01" value="0.78" />
+      </div>
+
+      <div class="control-row">
+        <div class="control-meta">
+          <label for="slSun">Sun Elevation</label>
+          <span class="control-val" id="valSun">48°</span>
+        </div>
+        <input type="range" id="slSun" min="4" max="85" step="1" value="48" />
+      </div>
+
+      <div class="control-row">
+        <div class="control-meta">
+          <label for="slRainRate">Rain Intensity</label>
+          <span class="control-val" id="valRainRate">0.00</span>
+        </div>
+        <input type="range" id="slRainRate" min="0" max="1" step="0.02" value="0" />
+      </div>
+
+      <div class="control-row">
+        <div class="control-meta">
+          <label for="slTimeScale">Time Scale</label>
+          <span class="control-val" id="valTimeScale">1.00x</span>
+        </div>
+        <input type="range" id="slTimeScale" min="0.1" max="2.0" step="0.05" value="1.0" />
+      </div>
+
+      <div class="inline-controls">
+        <div class="control-row">
+          <label for="selQuality" class="section-label" style="margin-bottom:2px;">Quality</label>
+          <select id="selQuality">
+            <option value="auto" selected>Auto (~60 FPS)</option>
+            <option value="256">Low (256²)</option>
+            <option value="512">Medium (512²)</option>
+            <option value="768">High (768²)</option>
+            <option value="1024">Ultra (1024²)</option>
+          </select>
+        </div>
+        <div class="control-row">
+          <label for="inpColor" class="section-label" style="margin-bottom:2px;">Water Tint</label>
+          <div class="color-wrap">
+            <input type="color" id="inpColor" value="#0c8aa8" />
+            <span id="valColorHex" style="font-family:var(--font-mono); font-size:11px; color:var(--text-muted);">#0c8aa8</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="action-row">
+        <button type="button" id="btnSpawnDuck">Add Duck</button>
+        <button type="button" id="btnSpawnBoat">Add Boat</button>
+      </div>
+    </div>
+  </aside>
+
+  <div class="hint-bar glass" id="hintBar">
+    Click water: ripple · Hold water: pour stream · Drag objects · Drag sky: orbit · Scroll/Pinch: zoom
+  </div>
+
+  <!-- WebGL2 Fallback Overlay -->
+  <div id="fallbackScreen" class="overlay-screen" role="alert">
+    <div class="overlay-card glass">
+      <h1>WebGL2 Required</h1>
+      <p id="fallbackMsg">Your browser or device does not appear to support WebGL2 or required floating-point render targets. Please try a modern version of Chrome, Firefox, Edge, or Safari.</p>
+    </div>
+  </div>
+
+  <!-- Context Loss Banner -->
+  <div id="contextLostScreen" class="overlay-screen" role="status">
+    <div class="overlay-card glass">
+      <h1>WebGL Context Lost</h1>
+      <p>The GPU graphics context was interrupted. Attempting to restore the simulation automatically...</p>
+    </div>
+  </div>
+
+  <script>
+  (() => {
+    "use strict";
+
+    // =========================================================================
+    // SECTION 1: MATH, VECTOR/MATRIX UTILITIES & NOISE
+    // =========================================================================
+    const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const smoothstep = (e0, e1, x) => {
+      const t = clamp((x - e0) / (e1 - e0), 0, 1);
+      return t * t * (3 - 2 * t);
+    };
+
+    const Vec3 = {
+      create: (x = 0, y = 0, z = 0) => new Float32Array([x, y, z]),
+      set: (out, x, y, z) => { out[0] = x; out[1] = y; out[2] = z; return out; },
+      copy: (out, a) => { out[0] = a[0]; out[1] = a[1]; out[2] = a[2]; return out; },
+      add: (out, a, b) => { out[0] = a[0] + b[0]; out[1] = a[1] + b[1]; out[2] = a[2] + b[2]; return out; },
+      sub: (out, a, b) => { out[0] = a[0] - b[0]; out[1] = a[1] - b[1]; out[2] = a[2] - b[2]; return out; },
+      scale: (out, a, s) => { out[0] = a[0] * s; out[1] = a[1] * s; out[2] = a[2] * s; return out; },
+      dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+      cross: (out, a, b) => {
+        const ax = a[0], ay = a[1], az = a[2];
+        const bx = b[0], by = b[1], bz = b[2];
+        out[0] = ay * bz - az * by;
+        out[1] = az * bx - ax * bz;
+        out[2] = ax * by - ay * bx;
+        return out;
+      },
+      len: (a) => Math.hypot(a[0], a[1], a[2]),
+      normalize: (out, a) => {
+        const l = Math.hypot(a[0], a[1], a[2]);
+        if (l > 1e-6) { out[0] = a[0] / l; out[1] = a[1] / l; out[2] = a[2] / l; }
+        else { out[0] = 0; out[1] = 1; out[2] = 0; }
+        return out;
+      }
+    };
+
+    const Mat4 = {
+      create: () => {
+        const m = new Float32Array(16);
+        m[0] = m[5] = m[10] = m[15] = 1;
+        return m;
+      },
+      identity: (m) => {
+        m.fill(0);
+        m[0] = m[5] = m[10] = m[15] = 1;
+        return m;
+      },
+      multiply: (out, a, b) => {
+        const a00 = a[0], a01 = a[1], a02 = a[2], a03 = a[3];
+        const a10 = a[4], a11 = a[5], a12 = a[6], a13 = a[7];
+        const a20 = a[8], a21 = a[9], a22 = a[10], a23 = a[11];
+        const a30 = a[12], a31 = a[13], a32 = a[14], a33 = a[15];
+        for (let i = 0; i < 4; i++) {
+          const b0 = b[i * 4], b1 = b[i * 4 + 1], b2 = b[i * 4 + 2], b3 = b[i * 4 + 3];
+          out[i * 4]     = b0 * a00 + b1 * a10 + b2 * a20 + b3 * a30;
+          out[i * 4 + 1] = b0 * a01 + b1 * a11 + b2 * a21 + b3 * a31;
+          out[i * 4 + 2] = b0 * a02 + b1 * a12 + b2 * a22 + b3 * a32;
+          out[i * 4 + 3] = b0 * a03 + b1 * a13 + b2 * a23 + b3 * a33;
+        }
+        return out;
+      },
+      perspective: (out, fovy, aspect, near, far) => {
+        const f = 1.0 / Math.tan(fovy * 0.5);
+        const nf = 1 / (near - far);
+        out.fill(0);
+        out[0] = f / aspect;
+        out[5] = f;
+        out[10] = (far + near) * nf;
+        out[11] = -1;
+        out[14] = 2 * far * near * nf;
+        return out;
+      },
+      lookAt: (out, eye, center, up) => {
+        let zx = eye[0] - center[0], zy = eye[1] - center[1], zz = eye[2] - center[2];
+        let len = Math.hypot(zx, zy, zz);
+        if (len < 1e-6) { zz = 1; len = 1; }
+        zx /= len; zy /= len; zz /= len;
+        let xx = up[1] * zz - up[2] * zy;
+        let xy = up[2] * zx - up[0] * zz;
+        let xz = up[0] * zy - up[1] * zx;
+        len = Math.hypot(xx, xy, xz);
+        if (len < 1e-6) { xx = 1; xy = 0; xz = 0; }
+        else { xx /= len; xy /= len; xz /= len; }
+        const yx = zy * xz - zz * xy;
+        const yy = zz * xx - zx * xz;
+        const yz = zx * xy - zy * xx;
+        out[0] = xx; out[1] = yx; out[2] = zx; out[3] = 0;
+        out[4] = xy; out[5] = yy; out[6] = zy; out[7] = 0;
+        out[8] = xz; out[9] = yz; out[10] = zz; out[11] = 0;
+        out[12] = -(xx * eye[0] + xy * eye[1] + xz * eye[2]);
+        out[13] = -(yx * eye[0] + yy * eye[1] + yz * eye[2]);
+        out[14] = -(zx * eye[0] + zy * eye[1] + zz * eye[2]);
+        out[15] = 1;
+        return out;
+      },
+      invert: (out, a) => {
+        const a00 = a[0], a01 = a[1], a02 = a[2], a03 = a[3];
+        const a10 = a[4], a11 = a[5], a12 = a[6], a13 = a[7];
+        const a20 = a[8], a21 = a[9], a22 = a[10], a23 = a[11];
+        const a30 = a[12], a31 = a[13], a32 = a[14], a33 = a[15];
+        const b00 = a00 * a11 - a01 * a10, b01 = a00 * a12 - a02 * a10;
+        const b02 = a00 * a13 - a03 * a10, b03 = a01 * a12 - a02 * a11;
+        const b04 = a01 * a13 - a03 * a11, b05 = a02 * a13 - a03 * a12;
+        const b06 = a20 * a31 - a21 * a30, b07 = a20 * a32 - a22 * a30;
+        const b08 = a20 * a33 - a23 * a30, b09 = a21 * a32 - a22 * a31;
+        const b10 = a21 * a33 - a23 * a31, b11 = a22 * a33 - a23 * a32;
+        let det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06;
+        if (Math.abs(det) < 1e-8) return Mat4.identity(out);
+        det = 1.0 / det;
+        out[0] = (a11 * b11 - a12 * b10 + a13 * b09) * det;
+        out[1] = (a02 * b10 - a01 * b11 - a03 * b09) * det;
+        out[2] = (a31 * b05 - a32 * b04 + a33 * b03) * det;
+        out[3] = (a22 * b04 - a21 * b05 - a23 * b03) * det;
+        out[4] = (a12 * b08 - a10 * b11 - a13 * b07) * det;
+        out[5] = (a00 * b11 - a02 * b08 + a03 * b07) * det;
+        out[6] = (a32 * b02 - a30 * b05 - a33 * b01) * det;
+        out[7] = (a20 * b05 - a22 * b02 + a23 * b01) * det;
+        out[8] = (a10 * b10 - a11 * b08 + a13 * b06) * det;
+        out[9] = (a01 * b08 - a00 * b10 - a03 * b06) * det;
+        out[10] = (a30 * b04 - a31 * b02 + a33 * b00) * det;
+        out[11] = (a21 * b02 - a20 * b04 - a23 * b00) * det;
+        out[12] = (a11 * b07 - a10 * b09 - a12 * b06) * det;
+        out[13] = (a00 * b09 - a01 * b07 + a02 * b06) * det;
+        out[14] = (a31 * b01 - a30 * b03 - a32 * b00) * det;
+        out[15] = (a20 * b03 - a21 * b01 + a22 * b00) * det;
+        return out;
+      },
+      fromQuatTranslationScale: (out, q, t, s = 1) => {
+        const x = q[0], y = q[1], z = q[2], w = q[3];
+        const x2 = x + x, y2 = y + y, z2 = z + z;
+        const xx = x * x2, xy = x * y2, xz = x * z2;
+        const yy = y * y2, yz = y * z2, zz = z * z2;
+        const wx = w * x2, wy = w * y2, wz = w * z2;
+        out[0] = (1 - (yy + zz)) * s; out[1] = (xy + wz) * s;       out[2] = (xz - wy) * s;       out[3] = 0;
+        out[4] = (xy - wz) * s;       out[5] = (1 - (xx + zz)) * s; out[6] = (yz + wx) * s;       out[7] = 0;
+        out[8] = (xz + wy) * s;       out[9] = (yz - wx) * s;       out[10] = (1 - (xx + yy)) * s; out[11] = 0;
+        out[12] = t[0];               out[13] = t[1];               out[14] = t[2];               out[15] = 1;
+        return out;
+      }
+    };
+
+    // Seeded deterministic PRNG (Mulberry32) for Phillips FFT spectrum
+    function createRng(seed) {
+      let a = seed >>> 0;
+      return () => {
+        a |= 0; a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function hexToRgbNorm(hex) {
+      const n = parseInt(hex.replace("#", ""), 16);
+      return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+    }
+
+    // =========================================================================
+    // SECTION 2: WEBGL2 CORE, RESOURCE TRACKING & PROCEDURAL GEOMETRY
+    // =========================================================================
+    const canvas = document.getElementById("glcanvas");
+    const fallbackScreen = document.getElementById("fallbackScreen");
+    const fallbackMsg = document.getElementById("fallbackMsg");
+    const contextLostScreen = document.getElementById("contextLostScreen");
+
+    function showFallback(msg) {
+      fallbackMsg.textContent = msg;
+      fallbackScreen.classList.add("visible");
+    }
+
+    const gl = canvas.getContext("webgl2", {
+      alpha: false,
+      antialias: false,
+      depth: true,
+      powerPreference: "high-performance",
+      preserveDrawingBuffer: false
+    });
+
+    if (!gl) {
+      showFallback("WebGL2 is not supported or disabled in this browser.");
+      return;
+    }
+
+    const GLState = {
+      extColorFloat: null,
+      extHalfFloat: null,
+      extFloatLinear: null,
+      hasFloatRT: false,
+      programs: [],
+      textures: [],
+      fbos: [],
+      vaos: [],
+      buffers: []
+    };
+
+    function initExtensions() {
+      GLState.extColorFloat = gl.getExtension("EXT_color_buffer_float");
+      GLState.extHalfFloat = gl.getExtension("EXT_color_buffer_half_float");
+      GLState.extFloatLinear = gl.getExtension("OES_texture_float_linear");
+      GLState.hasFloatRT = !!(GLState.extColorFloat || GLState.extHalfFloat);
+      if (!GLState.hasFloatRT) {
+        showFallback("WebGL2 floating-point render targets (EXT_color_buffer_float / half_float) are unavailable on this GPU.");
+        return false;
+      }
+      return true;
+    }
+
+    if (!initExtensions()) return;
+
+    function compileShader(type, source) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, source);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        const log = gl.getShaderInfoLog(sh);
+        gl.deleteShader(sh);
+        throw new Error("Shader compile error: " + log + "\n" + source.split("\n").slice(0, 12).join("\n"));
+      }
+      return sh;
+    }
+
+    function createProgram(vsSrc, fsSrc) {
+      const vs = compileShader(gl.VERTEX_SHADER, vsSrc);
+      const fs = compileShader(gl.FRAGMENT_SHADER, fsSrc);
+      const prog = gl.createProgram();
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+        const log = gl.getProgramInfoLog(prog);
+        gl.deleteProgram(prog);
+        throw new Error("Program link error: " + log);
+      }
+      const uniforms = {};
+      const count = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
+      for (let i = 0; i < count; i++) {
+        const info = gl.getActiveUniform(prog, i);
+        if (!info) continue;
+        const name = info.name.replace(/\[0\]$/, "");
+        uniforms[name] = gl.getUniformLocation(prog, info.name);
+      }
+      const obj = { prog, u: uniforms };
+      GLState.programs.push(obj);
+      return obj;
+    }
+
+    function createTexture2D(w, h, internalFormat, format, type, filter = gl.LINEAR, wrap = gl.CLAMP_TO_EDGE, data = null) {
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+      gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, w, h, 0, format, type, data);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      GLState.textures.push(tex);
+      return tex;
+    }
+
+    function createFBO(w, h, opts = {}) {
+      const {
+        internalFormat = gl.RGBA16F,
+        format = gl.RGBA,
+        type = gl.HALF_FLOAT,
+        filter = gl.LINEAR,
+        wrap = gl.CLAMP_TO_EDGE,
+        depth = false,
+        depthTexture = false,
+        attachments = 1
+      } = opts;
+
+      const fbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+
+      const textures = [];
+      const drawBuffers = [];
+      for (let i = 0; i < attachments; i++) {
+        const tex = createTexture2D(w, h, internalFormat, format, type, filter, wrap, null);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, tex, 0);
+        textures.push(tex);
+        drawBuffers.push(gl.COLOR_ATTACHMENT0 + i);
+      }
+      gl.drawBuffers(drawBuffers);
+
+      let depthTex = null;
+      let depthRB = null;
+      if (depthTexture) {
+        depthTex = createTexture2D(w, h, gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, gl.NEAREST, gl.CLAMP_TO_EDGE, null);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depthTex, 0);
+      } else if (depth) {
+        depthRB = gl.createRenderbuffer();
+        gl.bindRenderbuffer(gl.RENDERBUFFER, depthRB);
+        gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depthRB);
+      }
+
+      const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      if (status !== gl.FRAMEBUFFER_COMPLETE) {
+        console.warn("FBO incomplete:", status.toString(16));
+      }
+      const res = { fbo, tex: textures[0], textures, depthTex, depthRB, w, h };
+      GLState.fbos.push(res);
+      return res;
+    }
+
+    function destroyFBO(res) {
+      if (!res) return;
+      if (res.textures) res.textures.forEach(t => gl.deleteTexture(t));
+      if (res.depthTex) gl.deleteTexture(res.depthTex);
+      if (res.depthRB) gl.deleteRenderbuffer(res.depthRB);
+      if (res.fbo) gl.deleteFramebuffer(res.fbo);
+    }
+
+    // Geometry Builder Helpers
+    function createMesh(positions, normals, uvs, indices, colors = null) {
+      const vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+
+      const makeAttr = (loc, data, size) => {
+        const buf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, data instanceof Float32Array ? data : new Float32Array(data), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(loc);
+        gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
+        GLState.buffers.push(buf);
+      };
+
+      makeAttr(0, positions, 3);
+      makeAttr(1, normals, 3);
+      makeAttr(2, uvs, 2);
+      if (colors) {
+        makeAttr(3, colors, 3);
+      } else {
+        gl.disableVertexAttribArray(3);
+        gl.vertexAttrib3f(3, 1, 1, 1);
+      }
+
+      const idxArr = indices.length > 65535 ? new Uint32Array(indices) : new Uint16Array(indices);
+      const ibo = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idxArr, gl.STATIC_DRAW);
+      GLState.buffers.push(ibo);
+
+      gl.bindVertexArray(null);
+      GLState.vaos.push(vao);
+      return {
+        vao,
+        count: indices.length,
+        indexType: indices.length > 65535 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT
+      };
+    }
+
+    // Fullscreen Triangle VAO (faster & cleaner than quad)
+    function createFullscreenVAO() {
+      const vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+      gl.bindVertexArray(null);
+      GLState.vaos.push(vao);
+      GLState.buffers.push(buf);
+      return vao;
+    }
+
+    // High-Resolution Water Grid Mesh (supports both Pool 12x12 and expanding Ocean skirt)
+    function createWaterGrid(nx, nz, size, oceanSkirt = false) {
+      const pos = [];
+      const nrm = [];
+      const uv = [];
+      const idx = [];
+      for (let j = 0; j <= nz; j++) {
+        const v = j / nz;
+        for (let i = 0; i <= nx; i++) {
+          const u = i / nx;
+          let x = (u - 0.5) * size;
+          let z = (v - 0.5) * size;
+          if (oceanSkirt) {
+            // Non-linear radial stretch outside central zone for huge horizon reach
+            const rx = (u - 0.5) * 2.0;
+            const rz = (v - 0.5) * 2.0;
+            const r = Math.max(Math.abs(rx), Math.abs(rz));
+            const stretch = r < 0.45 ? 1.0 : 1.0 + Math.pow((r - 0.45) / 0.55, 2.2) * 8.5;
+            x *= stretch;
+            z *= stretch;
+          }
+          pos.push(x, 0, z);
+          nrm.push(0, 1, 0);
+          uv.push(u, v);
+        }
+      }
+      const row = nx + 1;
+      for (let j = 0; j < nz; j++) {
+        for (let i = 0; i < nx; i++) {
+          const a = j * row + i;
+          const b = a + 1;
+          const c = a + row;
+          const d = c + 1;
+          idx.push(a, c, b, b, c, d);
+        }
+      }
+      return createMesh(pos, nrm, uv, idx);
+    }
+
+    // Pool Tank Mesh: Interior floor + 4 tiled walls + stone coping rim around top
+    function createPoolTankMesh(halfSize = 6.0, floorY = -3.0, topY = 0.85, rimW = 0.65) {
+      const pos = [], nrm = [], uv = [], col = [], idx = [];
+      const addQuad = (p0, p1, p2, p3, n, uScale, vScale, tint) => {
+        const base = pos.length / 3;
+        const pts = [p0, p1, p2, p3];
+        const uvs = [[0, 0], [uScale, 0], [uScale, vScale], [0, vScale]];
+        for (let i = 0; i < 4; i++) {
+          pos.push(pts[i][0], pts[i][1], pts[i][2]);
+          nrm.push(n[0], n[1], n[2]);
+          uv.push(uvs[i][0], uvs[i][1]);
+          col.push(tint[0], tint[1], tint[2]);
+        }
+        idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      };
+
+      const S = halfSize;
+      const H = topY - floorY;
+      // Interior floor (facing +Y)
+      addQuad([-S, floorY, -S], [-S, floorY, S], [S, floorY, S], [S, floorY, -S], [0, 1, 0], S * 2, S * 2, [1, 1, 1]);
+      // 4 interior walls
+      addQuad([-S, floorY, -S], [S, floorY, -S], [S, topY, -S], [-S, topY, -S], [0, 0, 1], S * 2, H, [1, 1, 1]); // North (-Z)
+      addQuad([S, floorY, S], [-S, floorY, S], [-S, topY, S], [S, topY, S], [0, 0, -1], S * 2, H, [1, 1, 1]);   // South (+Z)
+      addQuad([-S, floorY, S], [-S, floorY, -S], [-S, topY, -S], [-S, topY, S], [1, 0, 0], S * 2, H, [1, 1, 1]); // West (-X)
+      addQuad([S, floorY, -S], [S, floorY, S], [S, topY, S], [S, topY, -S], [-1, 0, 0], S * 2, H, [1, 1, 1]);    // East (+X)
+
+      // Top coping stone rim (4 strips) + outer shell down to floorY - 0.3
+      const O = S + rimW;
+      const rimTint = [0.78, 0.80, 0.82];
+      const outerTint = [0.35, 0.40, 0.46];
+      const baseY = floorY - 0.25;
+      // Top rim quads
+      addQuad([-O, topY, -O], [-O, topY, -S], [O, topY, -S], [O, topY, -O], [0, 1, 0], O * 2, rimW, rimTint);
+      addQuad([-O, topY, S], [-O, topY, O], [O, topY, O], [O, topY, S], [0, 1, 0], O * 2, rimW, rimTint);
+      addQuad([-O, topY, -S], [-O, topY, S], [-S, topY, S], [-S, topY, -S], [0, 1, 0], rimW, S * 2, rimTint);
+      addQuad([S, topY, -S], [S, topY, S], [O, topY, S], [O, topY, -S], [0, 1, 0], rimW, S * 2, rimTint);
+
+      // Outer vertical walls
+      addQuad([O, baseY, -O], [-O, baseY, -O], [-O, topY, -O], [O, topY, -O], [0, 0, -1], O * 2, H, outerTint);
+      addQuad([-O, baseY, O], [O, baseY, O], [O, topY, O], [-O, topY, O], [0, 0, 1], O * 2, H, outerTint);
+      addQuad([-O, baseY, -O], [-O, baseY, O], [-O, topY, O], [-O, topY, -O], [-1, 0, 0], O * 2, H, outerTint);
+      addQuad([O, baseY, O], [O, baseY, -O], [O, topY, -O], [O, topY, O], [1, 0, 0], O * 2, H, outerTint);
+
+      return createMesh(pos, nrm, uv, idx, col);
+    }
+
+    // Procedural Sphere (Beach Ball with colorful panels!)
+    function createBeachBallMesh(radius = 0.45, rings = 20, segs = 28) {
+      const pos = [], nrm = [], uv = [], col = [], idx = [];
+      const palette = [
+        [0.95, 0.22, 0.24],
+        [0.97, 0.97, 0.98],
+        [0.14, 0.56, 0.96],
+        [0.98, 0.80, 0.14],
+        [0.97, 0.97, 0.98],
+        [0.18, 0.78, 0.48]
+      ];
+      for (let r = 0; r <= rings; r++) {
+        const phi = (r / rings) * Math.PI;
+        const y = Math.cos(phi);
+        const sinPhi = Math.sin(phi);
+        for (let s = 0; s <= segs; s++) {
+          const theta = (s / segs) * Math.PI * 2;
+          const x = Math.cos(theta) * sinPhi;
+          const z = Math.sin(theta) * sinPhi;
+          pos.push(x * radius, y * radius, z * radius);
+          nrm.push(x, y, z);
+          uv.push(s / segs, r / rings);
+          let c;
+          if (Math.abs(y) > 0.92) {
+            c = [0.97, 0.97, 0.98];
+          } else {
+            const panel = Math.floor((s / segs) * 6) % 6;
+            c = palette[panel];
+          }
+          col.push(c[0], c[1], c[2]);
+        }
+      }
+      const stride = segs + 1;
+      for (let r = 0; r < rings; r++) {
+        for (let s = 0; s < segs; s++) {
+          const a = r * stride + s;
+          const b = a + 1;
+          const c = a + stride;
+          const d = c + 1;
+          idx.push(a, c, b, b, c, d);
+        }
+      }
+      return createMesh(pos, nrm, uv, idx, col);
+    }
+
+    // Helper: append ellipsoid / box into merged mesh arrays
+    function appendEllipsoid(out, cx, cy, cz, rx, ry, rz, color, rings = 12, segs = 16) {
+      const base = out.pos.length / 3;
+      for (let r = 0; r <= rings; r++) {
+        const phi = (r / rings) * Math.PI;
+        const y = Math.cos(phi);
+        const sp = Math.sin(phi);
+        for (let s = 0; s <= segs; s++) {
+          const th = (s / segs) * Math.PI * 2;
+          const x = Math.cos(th) * sp;
+          const z = Math.sin(th) * sp;
+          out.pos.push(cx + x * rx, cy + y * ry, cz + z * rz);
+          const nx = x / rx, ny = y / ry, nz = z / rz;
+          const nl = Math.hypot(nx, ny, nz) || 1;
+          out.nrm.push(nx / nl, ny / nl, nz / nl);
+          out.uv.push(s / segs, r / rings);
+          out.col.push(color[0], color[1], color[2]);
+        }
+      }
+      const stride = segs + 1;
+      for (let r = 0; r < rings; r++) {
+        for (let s = 0; s < segs; s++) {
+          const a = base + r * stride + s;
+          const b = a + 1;
+          const c = a + stride;
+          const d = c + 1;
+          out.idx.push(a, c, b, b, c, d);
+        }
+      }
+    }
+
+    function appendBox(out, cx, cy, cz, sx, sy, sz, color, taperFront = 1.0) {
+      const hx = sx * 0.5, hy = sy * 0.5, hz = sz * 0.5;
+      const faces = [
+        // +Y
+        [[cx - hx, cy + hy, cz - hz], [cx - hx * taperFront, cy + hy, cz + hz], [cx + hx * taperFront, cy + hy, cz + hz], [cx + hx, cy + hy, cz - hz], [0, 1, 0]],
+        // -Y
+        [[cx - hx, cy - hy, cz + hz], [cx - hx, cy - hy, cz - hz], [cx + hx, cy - hy, cz - hz], [cx + hx, cy - hy, cz + hz], [0, -1, 0]],
+        // +Z (bow)
+        [[cx - hx * taperFront, cy - hy, cz + hz], [cx + hx * taperFront, cy - hy, cz + hz], [cx + hx * taperFront, cy + hy, cz + hz], [cx - hx * taperFront, cy + hy, cz + hz], [0, 0, 1]],
+        // -Z (stern)
+        [[cx + hx, cy - hy, cz - hz], [cx - hx, cy - hy, cz - hz], [cx - hx, cy + hy, cz - hz], [cx + hx, cy + hy, cz - hz], [0, 0, -1]],
+        // +X
+        [[cx + hx * taperFront, cy - hy, cz + hz], [cx + hx, cy - hy, cz - hz], [cx + hx, cy + hy, cz - hz], [cx + hx * taperFront, cy + hy, cz + hz], [1, 0, 0]],
+        // -X
+        [[cx - hx, cy - hy, cz - hz], [cx - hx * taperFront, cy - hy, cz + hz], [cx - hx * taperFront, cy + hy, cz + hz], [cx - hx, cy + hy, cz - hz], [-1, 0, 0]]
+      ];
+      for (const f of faces) {
+        const base = out.pos.length / 3;
+        for (let i = 0; i < 4; i++) {
+          out.pos.push(f[i][0], f[i][1], f[i][2]);
+          out.nrm.push(f[4][0], f[4][1], f[4][2]);
+          out.uv.push(i === 1 || i === 2 ? 1 : 0, i >= 2 ? 1 : 0);
+          out.col.push(color[0], color[1], color[2]);
+        }
+        out.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
+    }
+
+    // Procedural Rubber Duck Mesh
+    function createDuckMesh() {
+      const m = { pos: [], nrm: [], uv: [], col: [], idx: [] };
+      const yellow = [0.99, 0.80, 0.10];
+      const orange = [0.98, 0.42, 0.08];
+      const dark = [0.08, 0.08, 0.10];
+      appendEllipsoid(m, 0, -0.04, -0.02, 0.34, 0.25, 0.44, yellow, 14, 18);       // Body
+      appendEllipsoid(m, 0, 0.15, -0.38, 0.13, 0.12, 0.20, yellow, 10, 12);        // Tail
+      appendEllipsoid(m, 0.28, 0.01, -0.03, 0.09, 0.13, 0.24, [0.96, 0.75, 0.08]); // Wing R
+      appendEllipsoid(m, -0.28, 0.01, -0.03, 0.09, 0.13, 0.24, [0.96, 0.75, 0.08]);// Wing L
+      appendEllipsoid(m, 0, 0.33, 0.24, 0.21, 0.20, 0.22, yellow, 14, 18);         // Head
+      appendEllipsoid(m, 0, 0.29, 0.46, 0.12, 0.055, 0.14, orange, 10, 14);        // Beak
+      appendEllipsoid(m, 0.13, 0.39, 0.38, 0.035, 0.035, 0.035, dark, 8, 8);       // Eye R
+      appendEllipsoid(m, -0.13, 0.39, 0.38, 0.035, 0.035, 0.035, dark, 8, 8);      // Eye L
+      return createMesh(m.pos, m.nrm, m.uv, m.idx, m.col);
+    }
+
+    // Procedural Toy Cruiser Boat Mesh
+    function createBoatMesh() {
+      const m = { pos: [], nrm: [], uv: [], col: [], idx: [] };
+      const hullRed = [0.85, 0.22, 0.20];
+      const hullWhite = [0.95, 0.96, 0.98];
+      const wood = [0.68, 0.46, 0.26];
+      const glass = [0.22, 0.44, 0.62];
+      // Lower hull + tapered bow
+      appendBox(m, 0, -0.08, 0, 0.64, 0.22, 1.15, hullRed, 0.55);
+      appendBox(m, 0, 0.09, 0, 0.70, 0.14, 1.22, hullWhite, 0.55);
+      appendBox(m, 0, 0.17, -0.05, 0.58, 0.05, 1.05, wood, 0.6);
+      // Cabin + windshield + chimney
+      appendBox(m, 0, 0.30, -0.12, 0.44, 0.22, 0.52, hullWhite, 0.85);
+      appendBox(m, 0, 0.32, 0.14, 0.40, 0.14, 0.06, glass, 0.9);
+      appendBox(m, 0, 0.47, -0.25, 0.12, 0.18, 0.12, [0.96, 0.72, 0.16], 1.0);
+      return createMesh(m.pos, m.nrm, m.uv, m.idx, m.col);
+    }
+
+    // =========================================================================
+    // SECTION 3: PROCEDURAL TEXTURES & FFT BUTTERFLY DATA
+    // =========================================================================
+    function createProceduralFoamTexture(size = 256) {
+      const data = new Uint8Array(size * size * 4);
+      const rng = createRng(1337);
+      const cells = 18;
+      const pts = [];
+      for (let y = 0; y < cells; y++) {
+        for (let x = 0; x < cells; x++) {
+          pts.push([x + rng(), y + rng()]);
+        }
+      }
+      for (let py = 0; py < size; py++) {
+        const gy = (py / size) * cells;
+        const cy = Math.floor(gy);
+        for (let px = 0; px < size; px++) {
+          const gx = (px / size) * cells;
+          const cx = Math.floor(gx);
+          let d1 = 99, d2 = 99;
+          for (let oy = -1; oy <= 1; oy++) {
+            for (let ox = -1; ox <= 1; ox++) {
+              const wx = (cx + ox + cells) % cells;
+              const wy = (cy + oy + cells) % cells;
+              const p = pts[wy * cells + wx];
+              const dx = (p[0] + Math.floor((cx + ox) / cells) * cells - ((cx + ox) < 0 ? cells : 0)) - gx;
+              const dy = (p[1] + Math.floor((cy + oy) / cells) * cells - ((cy + oy) < 0 ? cells : 0)) - gy;
+              // Exact toroidal distance
+              let tx = p[0] - gx;
+              let ty = p[1] - gy;
+              if (tx > cells * 0.5) tx -= cells; else if (tx < -cells * 0.5) tx += cells;
+              if (ty > cells * 0.5) ty -= cells; else if (ty < -cells * 0.5) ty += cells;
+              const d = Math.hypot(tx, ty);
+              if (d < d1) { d2 = d1; d1 = d; }
+              else if (d < d2) { d2 = d; }
+            }
+          }
+          const ridge = clamp(1.0 - (d2 - d1) * 2.3, 0, 1);
+          const bubble = clamp(1.0 - d1 * 1.4, 0, 1);
+          const i = (py * size + px) * 4;
+          data[i] = Math.floor(ridge * 255);
+          data[i + 1] = Math.floor(bubble * 255);
+          data[i + 2] = Math.floor((ridge * 0.65 + bubble * 0.35) * 255);
+          data[i + 3] = 255;
+        }
+      }
+      return createTexture2D(size, size, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR, gl.REPEAT, data);
+    }
+
+    function bitReverse(x, bits) {
+      let r = 0;
+      for (let i = 0; i < bits; i++) {
+        r = (r << 1) | (x & 1);
+        x >>= 1;
+      }
+      return r;
+    }
+
+    // Precompute Cooley-Tukey Radix-2 IFFT Butterfly Texture (stages x N, RGBA32F/RGBA16F)
+    function createButterflyTexture(N = 256) {
+      const stages = Math.round(Math.log2(N));
+      const data = new Float32Array(stages * N * 4);
+      for (let s = 0; s < stages; s++) {
+        const half = 1 << s;
+        const size = half << 1;
+        for (let y = 0; y < N; y++) {
+          const posInGroup = y % size;
+          const isTop = posInGroup < half;
+          let topIdx = isTop ? y : y - half;
+          let botIdx = topIdx + half;
+          const k = (posInGroup % half) * (N / size);
+          const angle = (2.0 * Math.PI * k) / N;
+          const sign = isTop ? 1.0 : -1.0;
+          const wr = Math.cos(angle) * sign;
+          const wi = Math.sin(angle) * sign;
+          if (s === 0) {
+            topIdx = bitReverse(topIdx, stages);
+            botIdx = bitReverse(botIdx, stages);
+          }
+          const idx = (y * stages + s) * 4;
+          data[idx]     = wr;
+          data[idx + 1] = wi;
+          data[idx + 2] = (topIdx + 0.5) / N;
+          data[idx + 3] = (botIdx + 0.5) / N;
+        }
+      }
+      const use32F = !!GLState.extColorFloat;
+      return createTexture2D(
+        stages, N,
+        use32F ? gl.RGBA32F : gl.RGBA16F,
+        gl.RGBA,
+        use32F ? gl.FLOAT : gl.HALF_FLOAT,
+        gl.NEAREST,
+        gl.CLAMP_TO_EDGE,
+        data
+      );
+    }
+
+    // =========================================================================
+    // SECTION 4: GLSL ES 3.00 SHADERS
+    // =========================================================================
+    const VS_FULLSCREEN = `#version 300 es
+    precision highp float;
+    layout(location = 0) in vec2 aPos;
+    out vec2 vUv;
+    void main() {
+      vUv = aPos * 0.5 + 0.5;
+      gl_Position = vec4(aPos, 0.0, 1.0);
+    }`;
+
+    // --- 4A: Shallow-Water Heightfield Solver (Ping-Pong FBO) ---
+    // R = height h, G = vertical velocity v, B = foam/turbulence, A = unused
+    const FS_WAVE_STEP = `#version 300 es
+    precision highp float;
+    in vec2 vUv;
+    out vec4 fragColor;
+
+    uniform sampler2D uState;
+    uniform vec2 uTexel;
+    uniform float uDt;
+    uniform float uWaveSpeed;
+    uniform float uDamping;
+    uniform float uViscosity;
+    uniform int uBoundaryMode; // 0 = reflective (pool), 1 = absorbing (ocean)
+    uniform vec3 uTilt;        // (gx, gy, gz) gravity tilt slosh
+
+    void main() {
+      vec4 c = texture(uState, vUv);
+      float h = c.r;
+      float v = c.g;
+      float foam = c.b;
+
+      // Neighbor samples with boundary handling
+      vec2 uvL = vUv - vec2(uTexel.x, 0.0);
+      vec2 uvR = vUv + vec2(uTexel.x, 0.0);
+      vec2 uvD = vUv - vec2(0.0, uTexel.y);
+      vec2 uvU = vUv + vec2(0.0, uTexel.y);
+
+      float hL = uvL.x < 0.0 ? (uBoundaryMode == 0 ? h : 0.0) : texture(uState, uvL).r;
+      float hR = uvR.x > 1.0 ? (uBoundaryMode == 0 ? h : 0.0) : texture(uState, uvR).r;
+      float hD = uvD.y < 0.0 ? (uBoundaryMode == 0 ? h : 0.0) : texture(uState, uvD).r;
+      float hU = uvU.y > 1.0 ? (uBoundaryMode == 0 ? h : 0.0) : texture(uState, uvU).r;
+
+      float avg = 0.25 * (hL + hR + hD + hU);
+      float laplacian = (hL + hR + hD + hU - 4.0 * h);
+
+      // Wave acceleration + tilt sloshing force
+      float accel = uWaveSpeed * laplacian;
+
+      // Tilt force (sloshing water across tank)
+      vec2 slopeBias = uTilt.xz * 0.45;
+      float targetTiltH = (vUv.x - 0.5) * slopeBias.x + (vUv.y - 0.5) * slopeBias.y;
+      accel += (targetTiltH - h) * 0.65 * length(uTilt.xz);
+
+      v += accel * uDt;
+      // Viscosity diffuses velocity & height smoothly
+      if (uViscosity > 0.001) {
+        float vL = texture(uState, clamp(uvL, 0.0, 1.0)).g;
+        float vR = texture(uState, clamp(uvR, 0.0, 1.0)).g;
+        float vD = texture(uState, clamp(uvD, 0.0, 1.0)).g;
+        float vU = texture(uState, clamp(uvU, 0.0, 1.0)).g;
+        float vAvg = 0.25 * (vL + vR + vD + vU);
+        v = mix(v, vAvg, clamp(uViscosity * uDt * 18.0, 0.0, 0.85));
+        h = mix(h, avg, clamp(uViscosity * uDt * 4.0, 0.0, 0.4));
+      }
+
+      // Exponential damping
+      v *= exp(-uDamping * uDt * 2.2);
+      h += v * uDt;
+
+      // Soft absorbing sponge near borders in absorbing mode
+      if (uBoundaryMode == 1) {
+        float edge = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
+        float sponge = smoothstep(0.0, 0.08, edge);
+        h *= mix(0.88, 1.0, sponge);
+        v *= mix(0.82, 1.0, sponge);
+      }
+
+      // Hard clamp to prevent NaN/Inf blowups
+      h = clamp(h, -2.5, 2.5);
+      v = clamp(v, -12.0, 12.0);
+      if (isnan(h) || isinf(h)) h = 0.0;
+      if (isnan(v) || isinf(v)) v = 0.0;
+
+      // Generate foam from steep velocity/curvature and decay
+      float crest = clamp(abs(laplacian) * 3.8 + abs(v) * 0.35 - 0.28, 0.0, 1.0);
+      foam = clamp(max(foam * exp(-uDt * 0.85), crest * 0.65), 0.0, 1.0);
+
+      fragColor = vec4(h, v, foam, 1.0);
+    }`;
+
+    // Inject multiple impulses/wakes/raindrops into heightfield
+    const FS_WAVE_DROP = `#version 300 es
+    precision highp float;
+    in vec2 vUv;
+    out vec4 fragColor;
+
+    uniform sampler2D uState;
+    uniform int uDropCount;
+    uniform vec4 uDrops[24]; // xy = uv, z = radius, w = strength (signed)
+
+    void main() {
+      vec4 c = texture(uState, vUv);
+      float dh = 0.0;
+      float dv = 0.0;
+      float df = 0.0;
+      for (int i = 0; i < 24; i++) {
+        if (i >= uDropCount) break;
+        vec4 d = uDrops[i];
+        float dist = length(vUv - d.xy);
+        if (dist < d.z) {
+          float w = 0.5 - 0.5 * cos(3.14159265 * (1.0 - dist / d.z));
+          w = w * w;
+          dh += w * d.w;
+          dv += w * d.w * 2.5;
+          df += w * abs(d.w) * 1.4;
+        }
+      }
+      c.r = clamp(c.r + dh, -2.5, 2.5);
+      c.g = clamp(c.g + dv, -12.0, 12.0);
+      c.b = clamp(c.b + df, 0.0, 1.0);
+      fragColor = c;
+    }`;
+
+    // Compute smooth normals from heightfield
+    const FS_WAVE_NORMAL = `#version 300 es
+    precision highp float;
+    in vec2 vUv;
+    out vec4 fragColor;
+    uniform sampler2D uState;
+    uniform vec2 uTexel;
+    uniform float uScale;
+    void main() {
+      float hL = texture(uState, vUv - vec2(uTexel.x, 0.0)).r;
+      float hR = texture(uState, vUv + vec2(uTexel.x, 0.0)).r;
+      float hD = texture(uState, vUv - vec2(0.0, uTexel.y)).r;
+      float hU = texture(uState, vUv + vec2(0.0, uTexel.y)).r;
+      vec3 n = normalize(vec3((hL - hR) * uScale, 1.0, (hD - hU) * uScale));
+      float foam = texture(uState, vUv).b;
+      fragColor = vec4(n, foam);
+    }`;
+
+    // --- 4B: Tessendorf FFT Ocean Shaders ---
+    const FS_FFT_SPECTRUM = `#version 300 es
+    precision highp float;
+    in vec2 vUv;
+    out vec4 fragColor;
+
+    uniform float uN;
+    uniform float uL;
+    uniform vec2 uWindDir;
+    uniform float uWindSpeed;
+    uniform float uAmplitude;
+
+    const float PI = 3.14159265359;
+    const float G = 9.81;
+
+    vec2 hash22(vec2 p) {
+      vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+      p3 += dot(p3, p3.yzx + 33.33);
+      return fract((p3.xx + p3.yz) * p3.zy);
+    }
+
+    vec2 gaussian(vec2 uv) {
+      vec2 u = max(hash22(uv * 517.0 + 13.7), vec2(1e-5));
+      float r = sqrt(-2.0 * log(u.x));
+      float th = 2.0 * PI * u.y;
+      return vec2(r * cos(th), r * sin(th));
+    }
+
+    float phillips(vec2 k) {
+      float kLen = length(k);
+      if (kLen < 0.0001) return 0.0;
+      float k2 = kLen * kLen;
+      float k4 = k2 * k2;
+      float L = max((uWindSpeed * uWindSpeed) / G, 0.1);
+      float kDotW = dot(normalize(k), normalize(uWindDir));
+      float damping = 0.0015 * uL;
+      float ph = uAmplitude * exp(-1.0 / (k2 * L * L)) / k4 * (kDotW * kDotW);
+      if (kDotW < 0.0) ph *= 0.07; // suppress waves opposing wind
+      ph *= exp(-k2 * damping * damping);
+      return ph;
+    }
+
+    void main() {
+      vec2 x = floor(vUv * uN) - uN * 0.5;
+      vec2 k = (2.0 * PI * x) / uL;
+      vec2 g1 = gaussian(vUv);
+      vec2 g2 = gaussian(1.0 - vUv);
+      float p1 = sqrt(phillips(k) * 0.5);
+      float p2 = sqrt(phillips(-k) * 0.5);
+      fragColor = vec4(g1 * p1, g2 * p2); // h0(k), h0*(-k) packed
+    }`;
+
+    const FS_FFT_EVOLVE = `#version 300 es
+    precision highp float;
+    in vec2 vUv;
+    layout(location = 0) out vec4 outDy;
+    layout(location = 1) out vec4 outDx;
+    layout(location = 2) out vec4 outDz;
+
+    uniform sampler2D uH0;
+    uniform float uN;
+    uniform float uL;
+    uniform float uTime;
+
+    const float PI = 3.14159265359;
+    const float G = 9.81;
+
+    vec2 cmul(vec2 a, vec2 b) {
+      return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x);
+    }
+
+    void main() {
+      vec2 x = floor(vUv * uN) - uN * 0.5;
+      vec2 k = (2.0 * PI * x) / uL;
+      float mag = length(k);
+      float w = sqrt(G * mag);
+
+      vec4 h0 = texture(uH0, vUv);
+      vec2 h0k = h0.xy;
+      vec2 h0mkConj = vec2(h0.z, -h0.w);
+
+      float c = cos(w * uTime);
+      float s = sin(w * uTime);
+      vec2 h = cmul(h0k, vec2(c, s)) + cmul(h0mkConj, vec2(c, -s));
+
+      vec2 dx = vec2(0.0);
+      vec2 dz = vec2(0.0);
+      if (mag > 0.0001) {
+        // -i * k / |k| * h = (h.y, -h.x) * (k / |k|)
+        vec2 ih = vec2(h.y, -h.x);
+        dx = ih * (k.x / mag);
+        dz = ih * (k.y / mag);
+      }
+
+      outDy = vec4(h, 0.0, 1.0);
+      outDx = vec4(dx, 0.0, 1.0);
+      outDz = vec4(dz, 0.0, 1.0);
+    }`;
+
+    const FS_FFT_BUTTERFLY = `#version 300 es
+    precision highp float;
+    in vec2 vUv;
+    out vec4 fragColor;
+
+    uniform sampler2D uButterfly;
+    uniform sampler2D uSrc;
+    uniform int uStage;
+    uniform int uTotalStages;
+    uniform int uDirection; // 0 = horizontal, 1 = vertical
+
+    vec2 cmul(vec2 a, vec2 b) {
+      return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x);
+    }
+
+    void main() {
+      float stageU = (float(uStage) + 0.5) / float(uTotalStages);
+      float coord = uDirection == 0 ? vUv.x : vUv.y;
+      vec4 data = texture(uButterfly, vec2(stageU, coord));
+      vec2 twiddle = data.xy;
+      vec2 uvA = uDirection == 0 ? vec2(data.z, vUv.y) : vec2(vUv.x, data.z);
+      vec2 uvB = uDirection == 0 ? vec2(data.w, vUv.y) : vec2(vUv.x, data.w);
+      vec2 p = texture(uSrc, uvA).xy;
+      vec2 q = texture(uSrc, uvB).xy;
+      vec2 res = p + cmul(twiddle, q);
+      fragColor = vec4(res, 0.0, 1.0);
+    }`;
+
+    const FS_FFT_FINALIZE = `#version 300 es
+    precision highp float;
+    in vec2 vUv;
+    layout(location = 0) out vec4 outDisp;   // xyz = displacement, w = Jacobian foam
+    layout(location = 1) out vec4 outNormal; // xyz = normal, w = foam
+
+    uniform sampler2D uDy;
+    uniform sampler2D uDx;
+    uniform sampler2D uDz;
+    uniform float uN;
+    uniform float uL;
+    uniform float uChoppiness;
+    uniform float uWaveScale;
+
+    vec3 sampleDisp(vec2 uv) {
+      vec2 idx = floor(fract(uv) * uN);
+      float signFlip = mod(idx.x + idx.y, 2.0) < 0.5 ? 1.0 : -1.0;
+      float norm = signFlip / (uN * uN) * 65.0 * uWaveScale;
+      float dy = texture(uDy, fract(uv)).x * norm;
+      float dx = texture(uDx, fract(uv)).x * norm * uChoppiness;
+      float dz = texture(uDz, fract(uv)).x * norm * uChoppiness;
+      return vec3(dx, dy, dz);
+    }
+
+    void main() {
+      float t = 1.0 / uN;
+      vec3 dC = sampleDisp(vUv);
+      vec3 dL = sampleDisp(vUv - vec2(t, 0.0));
+      vec3 dR = sampleDisp(vUv + vec2(t, 0.0));
+      vec3 dD = sampleDisp(vUv - vec2(0.0, t));
+      vec3 dU = sampleDisp(vUv + vec2(0.0, t));
+
+      float cell = uL / uN;
+      vec3 dPdx = vec3(2.0 * cell, 0.0, 0.0) + (dR - dL);
+      vec3 dPdz = vec3(0.0, 0.0, 2.0 * cell) + (dU - dD);
+      vec3 n = normalize(cross(dPdz, dPdx));
+
+      // Jacobian determinant for whitecap foam
+      float jxx = 1.0 + (dR.x - dL.x) / (2.0 * cell);
+      float jzz = 1.0 + (dU.z - dD.z) / (2.0 * cell);
+      float jxz = (dU.x - dD.x) / (2.0 * cell);
+      float jzx = (dR.z - dL.z) / (2.0 * cell);
+      float det = jxx * jzz - jxz * jzx;
+      float foam = clamp(1.0 - det * 1.12, 0.0, 1.0);
+      foam = pow(foam, 1.35);
+
+      outDisp = vec4(dC, foam);
+      outNormal = vec4(n, foam);
+    }`;
+
+    // --- 4C: GPU Splash Particle Simulation & Rendering ---
+    // Texture 0: Pos.xyz, Life (0..1); Texture 1: Vel.xyz, Size
+    const FS_PARTICLE_STEP = `#version 300 es
+    precision highp float;
+    in vec2 vUv;
+    layout(location = 0) out vec4 outPos;
+    layout(location = 1) out vec4 outVel;
+
+    uniform sampler2D uPosTex;
+    uniform sampler2D uVelTex;
+    uniform sampler2D uWaveTex;
+    uniform float uDt;
+    uniform vec3 uGravity;
+    uniform float uWaterHalf;
+    uniform int uSpawnCount;
+    uniform vec4 uSpawns[8]; // xyz = pos, w = speed
+    uniform float uTime;
+
+    float hash12(vec2 p) {
+      vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+      p3 += dot(p3, p3.yzx + 33.33);
+      return fract((p3.x + p3.y) * p3.z);
+    }
+
+    void main() {
+      vec4 p = texture(uPosTex, vUv);
+      vec4 v = texture(uVelTex, vUv);
+      float life = p.w;
+
+      if (life > 0.0) {
+        life -= uDt * 0.85;
+        v.xyz += uGravity * uDt;
+        v.xyz *= exp(-uDt * 0.45); // air drag
+        p.xyz += v.xyz * uDt;
+
+        // Collide with water surface
+        vec2 wUv = p.xz / (uWaterHalf * 2.0) + 0.5;
+        float wh = 0.0;
+        if (wUv.x >= 0.0 && wUv.x <= 1.0 && wUv.y >= 0.0 && wUv.y <= 1.0) {
+          wh = texture(uWaveTex, wUv).r;
+        }
+        if (p.y < wh && v.y < 0.0) {
+          life = 0.0;
+        }
+      } else if (uSpawnCount > 0) {
+        // Assign dead particles deterministically across spawn events
+        float rnd = hash12(vUv * 913.7 + fract(uTime));
+        if (rnd < 0.16) {
+          int idx = int(floor(hash12(vUv * 37.3 + uTime) * float(uSpawnCount))) % max(uSpawnCount, 1);
+          vec4 sp = uSpawns[0];
+          for (int i = 0; i < 8; i++) {
+            if (i == idx) sp = uSpawns[i];
+          }
+          float a = hash12(vUv * 123.4 + uTime) * 6.2831853;
+          float r = hash12(vUv * 419.1 + uTime * 1.7);
+          float spread = sp.w * (0.45 + 0.65 * r);
+          p.xyz = sp.xyz + vec3(cos(a) * 0.15, 0.05, sin(a) * 0.15);
+          v.xyz = vec3(cos(a) * spread * 0.65, abs(sp.w) * (0.75 + 0.75 * r), sin(a) * spread * 0.65);
+          life = 0.75 + 0.5 * r;
+          v.w = 0.6 + 0.8 * r;
+        }
+      }
+
+      p.w = max(life, 0.0);
+      outPos = p;
+      outVel = v;
+    }`;
+
+    const VS_PARTICLES = `#version 300 es
+    precision highp float;
+    uniform sampler2D uPosTex;
+    uniform sampler2D uVelTex;
+    uniform mat4 uViewProj;
+    uniform float uTexSize;
+    uniform float uViewportH;
+    out float vLife;
+
+    void main() {
+      int id = gl_VertexID;
+      float fx = (mod(float(id), uTexSize) + 0.5) / uTexSize;
+      float fy = (floor(float(id) / uTexSize) + 0.5) / uTexSize;
+      vec4 p = texture(uPosTex, vec2(fx, fy));
+      vec4 v = texture(uVelTex, vec2(fx, fy));
+      vLife = p.w;
+      if (p.w <= 0.001) {
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        gl_PointSize = 0.0;
+        return;
+      }
+      vec4 clip = uViewProj * vec4(p.xyz, 1.0);
+      gl_Position = clip;
+      gl_PointSize = clamp((uViewportH * 0.022 * v.w) / max(clip.w, 0.5), 1.5, 18.0);
+    }`;
+
+    const FS_PARTICLES = `#version 300 es
+    precision highp float;
+    in float vLife;
+    out vec4 fragColor;
+    uniform vec3 uSunColor;
+    void main() {
+      vec2 c = gl_PointCoord * 2.0 - 1.0;
+      float r2 = dot(c, c);
+      if (r2 > 1.0) discard;
+      float alpha = (1.0 - r2) * smoothstep(0.0, 0.25, vLife) * 0.78;
+      vec3 col = mix(vec3(0.75, 0.90, 0.98), vec3(1.0) * (0.9 + 0.4 * uSunColor), 0.65);
+      fragColor = vec4(col, alpha);
+    }`;
+
+    // --- 4D: Procedural Sky Dome Shader ---
+    const VS_SKY = `#version 300 es
+    precision highp float;
+    layout(location = 0) in vec2 aPos;
+    uniform mat4 uInvViewProj;
+    out vec3 vRayDir;
+    void main() {
+      vec4 p = uInvViewProj * vec4(aPos, 1.0, 1.0);
+      vRayDir = p.xyz / p.w;
+      gl_Position = vec4(aPos, 0.9999, 1.0);
+    }`;
+
+    const FS_SKY = `#version 300 es
+    precision highp float;
+    in vec3 vRayDir;
+    out vec4 fragColor;
+
+    uniform vec3 uCamPos;
+    uniform vec3 uSunDir;
+    uniform vec3 uSunColor;
+    uniform float uTime;
+    uniform int uOceanMode;
+    uniform float uFlipY;
+
+    float hash(vec2 p) {
+      return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+    }
+
+    float noise(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+                 mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+    }
+
+    float fbm(vec2 p) {
+      float v = 0.0;
+      float a = 0.5;
+      for (int i = 0; i < 4; i++) {
+        v += a * noise(p);
+        p = p * 2.05 + vec2(17.1, 31.7);
+        a *= 0.5;
+      }
+      return v;
+    }
+
+    void main() {
+      vec3 dir = normalize(vRayDir - uCamPos);
+      dir.y *= uFlipY;
+
+      float sunElev = clamp(uSunDir.y, 0.0, 1.0);
+      vec3 zenith = mix(vec3(0.05, 0.12, 0.25), vec3(0.11, 0.34, 0.72), smoothstep(0.05, 0.55, sunElev));
+      vec3 horizon = mix(vec3(0.55, 0.36, 0.28), vec3(0.62, 0.80, 0.94), smoothstep(0.02, 0.45, sunElev));
+      vec3 ground = uOceanMode == 1 ? vec3(0.02, 0.09, 0.15) : vec3(0.10, 0.15, 0.20);
+
+      float y = dir.y;
+      vec3 sky = y >= 0.0
+        ? mix(horizon, zenith, pow(clamp(y, 0.0, 1.0), 0.55))
+        : mix(horizon * 0.7, ground, smoothstep(0.0, -0.25, y));
+
+      // Sun halo & disk
+      float sunCos = max(dot(dir, normalize(uSunDir)), 0.0);
+      sky += uSunColor * pow(sunCos, 10.0) * 0.35;
+      sky += uSunColor * pow(sunCos, 64.0) * 0.75;
+      float sunDisk = smoothstep(0.9992, 0.9997, sunCos);
+      sky += uSunColor * sunDisk * 8.0;
+
+      // Procedural wispy clouds above horizon
+      if (y > 0.02) {
+        vec2 cloudUv = dir.xz / (y + 0.18) * 1.15 + vec2(uTime * 0.012, uTime * 0.006);
+        float c = fbm(cloudUv);
+        float cloudMask = smoothstep(0.48, 0.78, c) * smoothstep(0.02, 0.22, y);
+        vec3 cloudCol = mix(vec3(0.96, 0.97, 1.0), uSunColor * 1.15, 0.35) * (0.65 + 0.45 * sunElev);
+        sky = mix(sky, cloudCol, cloudMask * 0.55);
+      }
+
+      fragColor = vec4(sky, 1.0);
+    }`;
+
+    // --- 4E: Pool Tank & Rigid-Body Object Shader (with Caustics, Wet Edge & Soft Shadows) ---
+    const VS_SOLID = `#version 300 es
+    precision highp float;
+    layout(location = 0) in vec3 aPos;
+    layout(location = 1) in vec3 aNorm;
+    layout(location = 2) in vec2 aUv;
+    layout(location = 3) in vec3 aColor;
+
+    uniform mat4 uModel;
+    uniform mat4 uViewProj;
+    uniform float uClipPlaneY; // 0 = no clip, +1 = clip below, -1 = clip above
+    uniform float uClipSign;
+
+    out vec3 vWorldPos;
+    out vec3 vNormal;
+    out vec2 vUv;
+    out vec3 vColor;
+
+    void main() {
+      vec4 wp = uModel * vec4(aPos, 1.0);
+      vWorldPos = wp.xyz;
+      vNormal = normalize(mat3(uModel) * aNorm);
+      vUv = aUv;
+      vColor = aColor;
+      gl_Position = uViewProj * wp;
+    }`;
+
+    const FS_SOLID = `#version 300 es
+    precision highp float;
+    in vec3 vWorldPos;
+    in vec3 vNormal;
+    in vec2 vUv;
+    in vec3 vColor;
+    out vec4 fragColor;
+
+    uniform int uIsPool;
+    uniform int uOceanMode;
+    uniform sampler2D uWaveTex;
+    uniform sampler2D uNormalTex;
+    uniform float uWaterHalf;
+    uniform vec3 uCamPos;
+    uniform vec3 uSunDir;
+    uniform vec3 uSunColor;
+    uniform vec3 uWaterTint;
+    uniform float uClarity;
+    uniform float uTime;
+    uniform float uClipSign;   // 0 = no clip, 1 = keep above y=0 (planar refl), -1 = keep below
+    uniform int uBodyCount;
+    uniform vec4 uBodies[10];  // xyz = pos, w = radius
+
+    // Procedural pool ceramic tile texture
+    vec3 poolTileColor(vec2 uv, vec3 n) {
+      // Rim & exterior concrete stone
+      if (vColor.r < 0.99 || vColor.g < 0.99 || vColor.b < 0.99) {
+        float grain = fract(sin(dot(floor(vWorldPos.xz * 24.0), vec2(12.9898, 78.233))) * 43758.5453);
+        return vColor * (0.90 + 0.14 * grain);
+      }
+      vec2 grid = uv * 2.2;
+      vec2 cell = floor(grid);
+      vec2 f = fract(grid);
+      float grout = smoothstep(0.03, 0.065, f.x) * smoothstep(0.03, 0.065, 1.0 - f.x) *
+                    smoothstep(0.03, 0.065, f.y) * smoothstep(0.03, 0.065, 1.0 - f.y);
+      float h = fract(sin(dot(cell, vec2(41.3, 289.1))) * 43758.5453);
+      vec3 tileA = vec3(0.76, 0.91, 0.96);
+      vec3 tileB = vec3(0.62, 0.84, 0.92);
+      vec3 tileCol = mix(tileA, tileB, h * 0.65);
+      // Subtle accent mosaic stripe near waterline
+      if (abs(n.y) < 0.2 && vWorldPos.y > -0.35 && vWorldPos.y < -0.15) {
+        tileCol = vec3(0.14, 0.50, 0.72);
+      }
+      return mix(vec3(0.55, 0.64, 0.70), tileCol, grout);
+    }
+
+    // Real-time refracted caustics from water normal curvature
+    float computeCaustics(vec3 wp) {
+      if (wp.y > 0.25) return 0.0;
+      vec3 L = normalize(uSunDir);
+      // Raytrace from underwater point along sun direction to water surface y=0
+      float t = (0.0 - wp.y) / max(L.y, 0.15);
+      vec3 surfP = wp + L * t;
+      vec2 wUv = surfP.xz / (uWaterHalf * 2.0) + 0.5;
+      if (uOceanMode == 0 && (wUv.x < 0.0 || wUv.x > 1.0 || wUv.y < 0.0 || wUv.y > 1.0)) return 0.0;
+
+      vec2 texel = vec2(1.0 / 256.0);
+      vec3 nC = texture(uNormalTex, wUv).xyz;
+      vec3 nX = texture(uNormalTex, wUv + vec2(texel.x, 0.0)).xyz;
+      vec3 nZ = texture(uNormalTex, wUv + vec2(0.0, texel.y)).xyz;
+
+      float div = (nC.x - nX.x) + (nC.z - nZ.z);
+      float focus = clamp(div * 5.5 + 0.35, 0.0, 2.5);
+      // Secondary shimmer interference
+      float d2 = length(nC.xz) * 4.5;
+      float c = pow(clamp(focus + d2 * 0.45, 0.0, 1.8), 2.1);
+      float depthAtten = exp(wp.y * 0.18);
+      return c * depthAtten;
+    }
+
+    // Soft sphere-projected shadows from floating rigid bodies
+    float computeSoftShadow(vec3 wp, vec3 L) {
+      float shadow = 1.0;
+      for (int i = 0; i < 10; i++) {
+        if (i >= uBodyCount) break;
+        vec4 b = uBodies[i];
+        vec3 toBody = b.xyz - wp;
+        float t = dot(toBody, L);
+        if (t > 0.05) {
+          vec3 closest = wp + L * t;
+          float d = length(closest - b.xyz);
+          float s = smoothstep(b.w * 0.65, b.w * 1.45, d);
+          shadow = min(shadow, mix(0.35, 1.0, s));
+        }
+      }
+      return shadow;
+    }
+
+    void main() {
+      vec2 wUv = vWorldPos.xz / (uWaterHalf * 2.0) + 0.5;
+      float localWaterY = 0.0;
+      if (wUv.x >= 0.0 && wUv.x <= 1.0 && wUv.y >= 0.0 && wUv.y <= 1.0) {
+        localWaterY = texture(uWaveTex, wUv).r;
+      }
+
+      if (uClipSign > 0.5 && vWorldPos.y < localWaterY - 0.02) discard;
+      if (uClipSign < -0.5 && vWorldPos.y > localWaterY + 0.02) discard;
+
+      vec3 N = normalize(vNormal);
+      vec3 L = normalize(uSunDir);
+      vec3 V = normalize(uCamPos - vWorldPos);
+      vec3 H = normalize(L + V);
+
+      vec3 albedo = uIsPool == 1 ? poolTileColor(vUv, N) : vColor;
+
+      // Wet-edge darkening just above the waterline on pool walls & objects
+      float aboveWater = vWorldPos.y - localWaterY;
+      float wetMask = 1.0 - smoothstep(-0.02, 0.22, aboveWater);
+      albedo *= mix(1.0, 0.72, wetMask);
+      float wetSpec = mix(0.18, 0.85, wetMask);
+
+      float NdotL = max(dot(N, L), 0.0);
+      float shadow = computeSoftShadow(vWorldPos, L);
+      float caustics = computeCaustics(vWorldPos);
+
+      // Pool interior ambient occlusion in corners
+      float ao = 1.0;
+      if (uIsPool == 1 && vColor.r > 0.99) {
+        float edgeDist = min(uWaterHalf - abs(vWorldPos.x), uWaterHalf - abs(vWorldPos.z));
+        float floorDist = abs(vWorldPos.y + 3.0);
+        ao = 0.72 + 0.28 * smoothstep(0.0, 0.8, edgeDist + floorDist * 0.5);
+      }
+
+      vec3 ambient = albedo * mix(vec3(0.24, 0.34, 0.45), vec3(0.45, 0.58, 0.70), clamp(N.y * 0.5 + 0.5, 0.0, 1.0)) * ao;
+      vec3 direct = albedo * uSunColor * NdotL * shadow * 1.15;
+      float spec = pow(max(dot(N, H), 0.0), mix(32.0, 96.0, wetMask)) * wetSpec * shadow;
+      vec3 col = ambient + direct + uSunColor * spec * 0.35;
+
+      // Add caustics if submerged
+      if (vWorldPos.y < localWaterY + 0.05) {
+        col += albedo * uSunColor * caustics * 0.55 * shadow;
+      }
+
+      // Underwater fog + Beer-Lambert absorption when camera is underwater
+      if (uCamPos.y < 0.0 && vWorldPos.y < localWaterY + 0.2) {
+        float dist = length(uCamPos - vWorldPos);
+        float absorb = 1.0 - exp(-dist * mix(0.45, 0.08, uClarity));
+        vec3 uwFog = uWaterTint * (0.35 + 0.45 * clamp(uSunDir.y, 0.1, 1.0));
+        col = mix(col, uwFog, clamp(absorb, 0.0, 0.94));
+      }
+
+      fragColor = vec4(col, 1.0);
+    }`;
+
+    // --- 4F: Physically-Based Water Surface Shader (Above & Underwater Views) ---
+    const VS_WATER = `#version 300 es
+    precision highp float;
+    layout(location = 0) in vec3 aPos;
+    layout(location = 1) in vec3 aNorm;
+    layout(location = 2) in vec2 aUv;
+
+    uniform mat4 uViewProj;
+    uniform sampler2D uWaveTex;
+    uniform sampler2D uNormalTex;
+    uniform sampler2D uOceanDispTex;
+    uniform int uOceanMode;
+    uniform float uWaterHalf;
+    uniform float uOceanScale;
+    uniform float uWaveHeight;
+
+    out vec3 vWorldPos;
+    out vec2 vWaterUv;
+    out vec2 vOceanUv;
+
+    void main() {
+      vec3 wp = aPos;
+      vWaterUv = wp.xz / (uWaterHalf * 2.0) + 0.5;
+      vOceanUv = wp.xz / uOceanScale;
+
+      if (uOceanMode == 1) {
+        vec4 disp = texture(uOceanDispTex, vOceanUv);
+        wp += disp.xyz;
+        // Blend in local interactive ripples in the center zone
+        if (vWaterUv.x > 0.0 && vWaterUv.x < 1.0 && vWaterUv.y > 0.0 && vWaterUv.y < 1.0) {
+          float edge = min(min(vWaterUv.x, 1.0 - vWaterUv.x), min(vWaterUv.y, 1.0 - vWaterUv.y));
+          float mask = smoothstep(0.0, 0.12, edge);
+          wp.y += texture(uWaveTex, vWaterUv).r * mask * uWaveHeight;
+        }
+      } else {
+        wp.y += texture(uWaveTex, clamp(vWaterUv, 0.0, 1.0)).r * uWaveHeight;
+      }
+
+      vWorldPos = wp;
+      gl_Position = uViewProj * vec4(wp, 1.0);
+    }`;
+
+    const FS_WATER = `#version 300 es
+    precision highp float;
+    in vec3 vWorldPos;
+    in vec2 vWaterUv;
+    in vec2 vOceanUv;
+    out vec4 fragColor;
+
+    uniform sampler2D uNormalTex;
+    uniform sampler2D uOceanDispTex;
+    uniform sampler2D uOceanNormTex;
+    uniform sampler2D uFoamTex;
+    uniform sampler2D uRefractTex;
+    uniform sampler2D uRefractDepthTex;
+    uniform sampler2D uReflectTex;
+
+    uniform int uOceanMode;
+    uniform float uWaterHalf;
+    uniform float uWaveHeight;
+    uniform vec3 uCamPos;
+    uniform vec3 uSunDir;
+    uniform vec3 uSunColor;
+    uniform vec3 uWaterTint;
+    uniform float uClarity;
+    uniform float uTime;
+    uniform vec2 uResolution;
+    uniform mat4 uInvViewProj;
+    uniform float uNear;
+    uniform float uFar;
+
+    float linearizeDepth(float d) {
+      float z = d * 2.0 - 1.0;
+      return (2.0 * uNear * uFar) / (uFar + uNear - z * (uFar - uNear));
+    }
+
+    vec3 skyFallback(vec3 dir) {
+      float sunElev = clamp(uSunDir.y, 0.0, 1.0);
+      vec3 zenith = mix(vec3(0.05, 0.12, 0.25), vec3(0.11, 0.34, 0.72), smoothstep(0.05, 0.55, sunElev));
+      vec3 horizon = mix(vec3(0.55, 0.36, 0.28), vec3(0.62, 0.80, 0.94), smoothstep(0.02, 0.45, sunElev));
+      vec3 sky = mix(horizon, zenith, pow(clamp(dir.y, 0.0, 1.0), 0.55));
+      float sc = max(dot(dir, normalize(uSunDir)), 0.0);
+      sky += uSunColor * pow(sc, 48.0) * 0.8;
+      return sky;
+    }
+
+    void main() {
+      vec3 N;
+      float foamMask = 0.0;
+
+      if (uOceanMode == 1) {
+        vec4 on = texture(uOceanNormTex, vOceanUv);
+        N = normalize(vec3(on.x, on.y / max(uWaveHeight, 0.2), on.z));
+        foamMask = on.w;
+        if (vWaterUv.x > 0.0 && vWaterUv.x < 1.0 && vWaterUv.y > 0.0 && vWaterUv.y < 1.0) {
+          float edge = min(min(vWaterUv.x, 1.0 - vWaterUv.x), min(vWaterUv.y, 1.0 - vWaterUv.y));
+          float mask = smoothstep(0.0, 0.12, edge);
+          vec4 ln = texture(uNormalTex, vWaterUv);
+          N = normalize(N + vec3(ln.x, 0.0, ln.z) * mask * uWaveHeight);
+          foamMask = max(foamMask, ln.w * mask);
+        }
+      } else {
+        vec4 ln = texture(uNormalTex, clamp(vWaterUv, 0.0, 1.0));
+        N = normalize(vec3(ln.x * uWaveHeight, ln.y, ln.z * uWaveHeight));
+        foamMask = ln.w;
+      }
+
+      // Micro capillary detail ripples
+      vec2 microUv1 = vWorldPos.xz * 0.45 + vec2(uTime * 0.04, uTime * 0.025);
+      vec2 microUv2 = vWorldPos.xz * 0.85 - vec2(uTime * 0.03, uTime * 0.05);
+      float f1 = texture(uFoamTex, microUv1).g;
+      float f2 = texture(uFoamTex, microUv2).g;
+      N = normalize(N + vec3((f1 - f2) * 0.05, 0.0, (f2 - f1) * 0.05));
+
+      vec3 V = normalize(uCamPos - vWorldPos);
+      vec3 L = normalize(uSunDir);
+      bool underwater = (uCamPos.y < vWorldPos.y) || !gl_FrontFacing;
+      if (underwater) N = -N;
+
+      vec2 screenUv = gl_FragCoord.xy / uResolution;
+      float distCam = length(uCamPos - vWorldPos);
+
+      // --- Refraction + Depth-Based Absorption ---
+      float refractStrength = underwater ? 0.045 : 0.055;
+      vec2 refrUv = clamp(screenUv + N.xz * refractStrength / max(distCam * 0.18, 0.5), 0.002, 0.998);
+      float sceneDepth = linearizeDepth(texture(uRefractDepthTex, refrUv).r);
+      float waterDepth = linearizeDepth(gl_FragCoord.z);
+      float thickness = max(sceneDepth - waterDepth, 0.0);
+      if (thickness < 0.001) {
+        refrUv = screenUv;
+        sceneDepth = linearizeDepth(texture(uRefractDepthTex, refrUv).r);
+        thickness = max(sceneDepth - waterDepth, 0.0);
+      }
+
+      vec3 refrCol = texture(uRefractTex, refrUv).rgb;
+      if (uOceanMode == 1 && thickness > 60.0) {
+        refrCol = uWaterTint * 0.16;
+      }
+
+      // Beer-Lambert exponential absorption + subsurface scattering
+      float absorbRate = mix(1.35, 0.16, uClarity);
+      vec3 extinction = exp(-thickness * absorbRate * (1.2 - uWaterTint * 0.85));
+      vec3 deepScatter = uWaterTint * (0.28 + 0.55 * max(L.y, 0.1));
+      // Subsurface wave-crest glow when looking toward sun
+      float sss = pow(clamp(dot(V, -L + N * 0.5), 0.0, 1.0), 3.0) * clamp(vWorldPos.y * 0.8 + 0.4, 0.0, 1.0);
+      deepScatter += uWaterTint * uSunColor * sss * 0.65;
+
+      vec3 bodyCol = mix(deepScatter, refrCol, extinction);
+
+      // --- Planar Reflection ---
+      vec2 reflUv = vec2(screenUv.x, 1.0 - screenUv.y) + N.xz * 0.065;
+      reflUv = clamp(reflUv, 0.002, 0.998);
+      vec3 reflCol = underwater ? deepScatter * 0.85 : texture(uReflectTex, reflUv).rgb;
+
+      // Fresnel Schlick (or Total Internal Reflection for Underwater Snell's Window!)
+      float cosTheta = clamp(dot(N, V), 0.0, 1.0);
+      float fresnel;
+      if (underwater) {
+        // n1/n2 = 1.333 => critical angle ~48.6 deg (cosTheta ~ 0.66)
+        float sinT2 = (1.333 * 1.333) * (1.0 - cosTheta * cosTheta);
+        if (sinT2 > 1.0) {
+          fresnel = 1.0; // Total internal reflection!
+          reflCol = mix(uWaterTint * 0.3, refrCol * 0.8, 0.4);
+        } else {
+          fresnel = 0.04 + 0.96 * pow(1.0 - cosTheta, 3.5);
+          vec3 skyT = skyFallback(normalize(vec3(-V.x, abs(V.y), -V.z) + N * 0.3));
+          bodyCol = mix(skyT, bodyCol, 0.25);
+        }
+      } else {
+        fresnel = 0.02 + 0.98 * pow(1.0 - cosTheta, 5.0);
+      }
+
+      vec3 col = mix(bodyCol, reflCol, clamp(fresnel, 0.0, 0.96));
+
+      // --- Sun Specular Glints ---
+      vec3 H = normalize(L + V);
+      float NdotH = max(dot(N, H), 0.0);
+      float glintTight = pow(NdotH, 420.0) * 4.5;
+      float glintBroad = pow(NdotH, 42.0) * 0.28;
+      if (!underwater) {
+        col += uSunColor * (glintTight + glintBroad) * max(L.y * 1.4, 0.15);
+      }
+
+      // --- Cellular Foam & Micro Bubbles ---
+      float foamTexA = texture(uFoamTex, vWorldPos.xz * 0.42 + uTime * 0.02).r;
+      float foamTexB = texture(uFoamTex, vWorldPos.xz * 0.95 - uTime * 0.03).b;
+      float bubbles = texture(uFoamTex, vWorldPos.xz * 1.6 + vec2(0.0, uTime * 0.06)).g;
+      float shoreFoam = 0.0;
+      if (uOceanMode == 0) {
+        float wallDist = min(uWaterHalf - abs(vWorldPos.x), uWaterHalf - abs(vWorldPos.z));
+        shoreFoam = (1.0 - smoothstep(0.0, 0.18, wallDist)) * clamp(abs(vWorldPos.y) * 5.0, 0.0, 1.0);
+      }
+      float totalFoam = clamp((foamMask + shoreFoam * 0.65) * (0.55 + 0.75 * foamTexA * foamTexB), 0.0, 1.0);
+      vec3 foamCol = mix(vec3(0.82, 0.92, 0.98), vec3(1.0) * (0.65 + 0.55 * uSunColor), 0.7);
+      col = mix(col, foamCol, totalFoam * 0.85);
+      col += uWaterTint * bubbles * foamMask * 0.18;
+
+      // --- Underwater Volumetric God Rays ---
+      if (underwater) {
+        float rays = 0.0;
+        vec2 rayUv = vWorldPos.xz * 0.25 + L.xz * 0.4;
+        rays += texture(uFoamTex, rayUv + uTime * 0.02).r;
+        rays += texture(uFoamTex, rayUv * 1.7 - uTime * 0.015).g;
+        float rayMask = pow(clamp(rays * 0.5, 0.0, 1.0), 2.2) * exp(-distCam * 0.08);
+        col += uSunColor * uWaterTint * rayMask * 0.45;
+      }
+
+      // Ocean horizon atmospheric fade
+      if (uOceanMode == 1) {
+        float fog = 1.0 - exp(-pow(distCam * 0.009, 2.0));
+        col = mix(col, skyFallback(normalize(vWorldPos - uCamPos)), clamp(fog, 0.0, 1.0));
+      }
+
+      fragColor = vec4(col, 1.0);
+    }`;
+
+    // --- 4G: Post-Processing (Bloom Bright Pass, Separable Blur, ACES Tone Mapping) ---
+    const FS_BLOOM_EXTRACT = `#version 300 es
+    precision highp float;
+    in vec2 vUv;
+    out vec4 fragColor;
+    uniform sampler2D uScene;
+    void main() {
+      vec3 c = texture(uScene, vUv).rgb;
+      float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      vec3 bright = c * smoothstep(0.95, 1.65, lum);
+      fragColor = vec4(bright, 1.0);
+    }`;
+
+    const FS_BLOOM_BLUR = `#version 300 es
+    precision highp float;
+    in vec2 vUv;
+    out vec4 fragColor;
+    uniform sampler2D uTex;
+    uniform vec2 uDir; // texelSize * direction
+    void main() {
+      float weights[5] = float[](0.227027, 0.1945946, 0.1216216, 0.054054, 0.016216);
+      vec3 sum = texture(uTex, vUv).rgb * weights[0];
+      for (int i = 1; i < 5; i++) {
+        vec2 off = uDir * float(i) * 1.6;
+        sum += texture(uTex, vUv + off).rgb * weights[i];
+        sum += texture(uTex, vUv - off).rgb * weights[i];
+      }
+      fragColor = vec4(sum, 1.0);
+    }`;
+
+    const FS_COMPOSITE = `#version 300 es
+    precision highp float;
+    in vec2 vUv;
+    out vec4 fragColor;
+    uniform sampler2D uScene;
+    uniform sampler2D uBloom;
+    uniform int uUnderwaterTint;
+    uniform vec3 uWaterTint;
+
+    vec3 acesFilm(vec3 x) {
+      const float a = 2.51;
+      const float b = 0.03;
+      const float c = 2.43;
+      const float d = 0.59;
+      const float e = 0.14;
+      return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+    }
+
+    void main() {
+      vec3 hdr = texture(uScene, vUv).rgb + texture(uBloom, vUv).rgb * 0.48;
+      if (uUnderwaterTint == 1) {
+        float vig = smoothstep(1.2, 0.15, length(vUv - 0.5));
+        hdr = mix(uWaterTint * 0.22, hdr, 0.55 + 0.45 * vig);
+      }
+      vec3 mapped = acesFilm(hdr * 1.05);
+      // Gamma encode sRGB
+      vec3 srgb = pow(mapped, vec3(1.0 / 2.2));
+      fragColor = vec4(srgb, 1.0);
+    }`;
+
+    // =========================================================================
+    // SECTION 5: SIMULATION PARAMETERS, PRESETS & CPU BUOYANCY MIRROR
+    // =========================================================================
+    const WATER_HALF = 6.0;
+    const POOL_FLOOR_Y = -3.0;
+    const POOL_TOP_Y = 0.85;
+    const FIXED_DT = 1.0 / 60.0;
+
+    const prefersReducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const state = {
+      mode: "pool",           // "pool" | "ocean"
+      paused: false,
+      underwater: false,
+      rainEnabled: false,
+      rainRate: 0.0,
+      waveHeight: 1.0,
+      damping: 0.18,
+      viscosity: 0.05,
+      windSpeed: 12.0,
+      windDirDeg: 35,
+      choppiness: 1.15,
+      clarity: 0.78,
+      sunElevDeg: 48,
+      timeScale: prefersReducedMotion ? 0.5 : 1.0,
+      waterColorHex: "#0c8aa8",
+      waterTint: hexToRgbNorm("#0c8aa8"),
+      qualityMode: "auto",
+      gridRes: 512,
+      simTime: 0,
+      gyroEnabled: false,
+      tiltVec: [0, -1, 0],
+      contextLost: false
+    };
+
+    const PRESETS = {
+      calm: {
+        mode: "pool", waveHeight: 0.85, damping: 0.22, viscosity: 0.04,
+        windSpeed: 6, choppiness: 0.7, clarity: 0.85, sunElevDeg: 52,
+        rainRate: 0.0, waterColorHex: "#0c8aa8"
+      },
+      ocean: {
+        mode: "ocean", waveHeight: 1.05, damping: 0.14, viscosity: 0.03,
+        windSpeed: 14, choppiness: 1.25, clarity: 0.72, sunElevDeg: 38,
+        rainRate: 0.0, waterColorHex: "#075d82"
+      },
+      storm: {
+        mode: "ocean", waveHeight: 1.65, damping: 0.10, viscosity: 0.02,
+        windSpeed: 28, choppiness: 1.85, clarity: 0.42, sunElevDeg: 14,
+        rainRate: 0.85, waterColorHex: "#0a3b4e"
+      },
+      tsunami: {
+        mode: "pool", waveHeight: 2.15, damping: 0.06, viscosity: 0.01,
+        windSpeed: 22, choppiness: 1.6, clarity: 0.65, sunElevDeg: 44,
+        rainRate: 0.0, waterColorHex: "#0a6f8f"
+      },
+      honey: {
+        mode: "pool", waveHeight: 0.65, damping: 1.25, viscosity: 0.88,
+        windSpeed: 2, choppiness: 0.2, clarity: 0.48, sunElevDeg: 58,
+        rainRate: 0.0, waterColorHex: "#c97a10"
+      },
+      jelly: {
+        mode: "pool", waveHeight: 1.35, damping: 0.04, viscosity: 0.35,
+        windSpeed: 4, choppiness: 0.35, clarity: 0.82, sunElevDeg: 60,
+        rainRate: 0.0, waterColorHex: "#d92b6b"
+      }
+    };
+
+    // Lightweight 40x40 CPU mirror of the pool heightfield for zero-stall rigid-body buoyancy
+    const CPU_N = 40;
+    let cpuH = new Float32Array(CPU_N * CPU_N);
+    let cpuV = new Float32Array(CPU_N * CPU_N);
+
+    function cpuAddDrop(uvx, uvy, radiusUv, strength) {
+      const cx = uvx * (CPU_N - 1);
+      const cy = uvy * (CPU_N - 1);
+      const rCells = Math.max(1, Math.ceil(radiusUv * CPU_N));
+      const x0 = Math.max(0, Math.floor(cx - rCells));
+      const x1 = Math.min(CPU_N - 1, Math.ceil(cx + rCells));
+      const y0 = Math.max(0, Math.floor(cy - rCells));
+      const y1 = Math.min(CPU_N - 1, Math.ceil(cy + rCells));
+      for (let j = y0; j <= y1; j++) {
+        for (let i = x0; i <= x1; i++) {
+          const dist = Math.hypot(i - cx, j - cy) / Math.max(radiusUv * CPU_N, 1);
+          if (dist < 1.0) {
+            const w = 0.5 - 0.5 * Math.cos(Math.PI * (1.0 - dist));
+            const idx = j * CPU_N + i;
+            cpuH[idx] = clamp(cpuH[idx] + w * w * strength, -2.5, 2.5);
+            cpuV[idx] = clamp(cpuV[idx] + w * w * strength * 2.5, -12, 12);
+          }
+        }
+      }
+    }
+
+    function stepCpuMirror(dt) {
+      const speed = 14.0;
+      const damp = Math.exp(-state.damping * dt * 2.2);
+      const visc = clamp(state.viscosity * dt * 10.0, 0, 0.7);
+      const tiltX = state.tiltVec[0] * 0.45;
+      const tiltZ = state.tiltVec[2] * 0.45;
+      for (let j = 0; j < CPU_N; j++) {
+        const jD = Math.max(0, j - 1), jU = Math.min(CPU_N - 1, j + 1);
+        for (let i = 0; i < CPU_N; i++) {
+          const iL = Math.max(0, i - 1), iR = Math.min(CPU_N - 1, i + 1);
+          const idx = j * CPU_N + i;
+          const lap = cpuH[j * CPU_N + iL] + cpuH[j * CPU_N + iR] + cpuH[jD * CPU_N + i] + cpuH[jU * CPU_N + i] - 4 * cpuH[idx];
+          const targetH = ((i / (CPU_N - 1)) - 0.5) * tiltX + ((j / (CPU_N - 1)) - 0.5) * tiltZ;
+          const tiltAccel = (targetH - cpuH[idx]) * 0.65 * Math.hypot(state.tiltVec[0], state.tiltVec[2]);
+          cpuV[idx] = (cpuV[idx] + (speed * lap + tiltAccel) * dt) * damp;
+          if (visc > 0.001) {
+            const vAvg = 0.25 * (cpuV[j * CPU_N + iL] + cpuV[j * CPU_N + iR] + cpuV[jD * CPU_N + i] + cpuV[jU * CPU_N + i]);
+            cpuV[idx] = lerp(cpuV[idx], vAvg, visc);
+          }
+        }
+      }
+      for (let k = 0; k < cpuH.length; k++) {
+        cpuH[k] = clamp(cpuH[k] + cpuV[k] * dt, -2.5, 2.5);
+      }
+    }
+
+    function sampleWaterHeightAt(wx, wz) {
+      let h = 0;
+      const uvx = wx / (WATER_HALF * 2) + 0.5;
+      const uvy = wz / (WATER_HALF * 2) + 0.5;
+      if (uvx >= 0 && uvx <= 1 && uvy >= 0 && uvy <= 1) {
+        const fx = uvx * (CPU_N - 1);
+        const fy = uvy * (CPU_N - 1);
+        const x0 = Math.floor(fx), y0 = Math.floor(fy);
+        const x1 = Math.min(CPU_N - 1, x0 + 1), y1 = Math.min(CPU_N - 1, y0 + 1);
+        const tx = fx - x0, ty = fy - y0;
+        const a = lerp(cpuH[y0 * CPU_N + x0], cpuH[y0 * CPU_N + x1], tx);
+        const b = lerp(cpuH[y1 * CPU_N + x0], cpuH[y1 * CPU_N + x1], tx);
+        h += lerp(a, b, ty) * state.waveHeight;
+      }
+      if (state.mode === "ocean") {
+        // Multi-directional Gerstner/Fourier ocean approximation for floating body motion
+        const wd = (state.windDirDeg * Math.PI) / 180;
+        const wAmp = (state.windSpeed / 25) * 0.42 * state.waveHeight;
+        const t = state.simTime;
+        const dirX = Math.cos(wd), dirZ = Math.sin(wd);
+        h += Math.sin((wx * dirX + wz * dirZ) * 0.45 - t * 2.1) * wAmp;
+        h += Math.sin((wx * (dirX * 0.8 - dirZ * 0.6) + wz * (dirZ * 0.8 + dirX * 0.6)) * 0.78 - t * 2.75) * wAmp * 0.48;
+        h += Math.cos((wx * 0.35 - wz * 0.85) * 1.15 - t * 3.3) * wAmp * 0.25;
+      }
+      return h;
+    }
+
+    // =========================================================================
+    // SECTION 6: GPU SOLVERS, PIPELINES & RIGID BODIES
+    // =========================================================================
+    const fsVAO = createFullscreenVAO();
+    const foamTex = createProceduralFoamTexture(256);
+
+    const progWaveStep = createProgram(VS_FULLSCREEN, FS_WAVE_STEP);
+    const progWaveDrop = createProgram(VS_FULLSCREEN, FS_WAVE_DROP);
+    const progWaveNorm = createProgram(VS_FULLSCREEN, FS_WAVE_NORMAL);
+
+    const progFftSpec = createProgram(VS_FULLSCREEN, FS_FFT_SPECTRUM);
+    const progFftEvolve = createProgram(VS_FULLSCREEN, FS_FFT_EVOLVE);
+    const progFftButterfly = createProgram(VS_FULLSCREEN, FS_FFT_BUTTERFLY);
+    const progFftFinalize = createProgram(VS_FULLSCREEN, FS_FFT_FINALIZE);
+
+    const progPartStep = createProgram(VS_FULLSCREEN, FS_PARTICLE_STEP);
+    const progPartDraw = createProgram(VS_PARTICLES, FS_PARTICLES);
+
+    const progSky = createProgram(VS_SKY, FS_SKY);
+    const progSolid = createProgram(VS_SOLID, FS_SOLID);
+    const progWater = createProgram(VS_WATER, FS_WATER);
+    const progBloomExtract = createProgram(VS_FULLSCREEN, FS_BLOOM_EXTRACT);
+    const progBloomBlur = createProgram(VS_FULLSCREEN, FS_BLOOM_BLUR);
+    const progComposite = createProgram(VS_FULLSCREEN, FS_COMPOSITE);
+
+    // Meshes
+    const poolMesh = createPoolTankMesh(WATER_HALF, POOL_FLOOR_Y, POOL_TOP_Y, 0.65);
+    const ballMesh = createBeachBallMesh(0.45);
+    const duckMesh = createDuckMesh();
+    const boatMesh = createBoatMesh();
+    let waterPoolMesh = createWaterGrid(220, 220, WATER_HALF * 2.0, false);
+    let waterOceanMesh = createWaterGrid(220, 220, 30.0, true);
+
+    // Heightfield FBOs (created dynamically by quality scaler)
+    let waveFBOs = [null, null];
+    let waveIdx = 0;
+    let normFBO = null;
+
+    function rebuildWaveBuffers(res) {
+      destroyFBO(waveFBOs[0]);
+      destroyFBO(waveFBOs[1]);
+      destroyFBO(normFBO);
+      state.gridRes = res;
+      const opts = {
+        internalFormat: gl.RGBA16F,
+        format: gl.RGBA,
+        type: gl.HALF_FLOAT,
+        filter: gl.LINEAR,
+        wrap: gl.CLAMP_TO_EDGE
+      };
+      waveFBOs[0] = createFBO(res, res, opts);
+      waveFBOs[1] = createFBO(res, res, opts);
+      normFBO = createFBO(res, res, opts);
+      clearWaveBuffers();
+    }
+
+    function clearWaveBuffers() {
+      for (const f of waveFBOs) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, f.fbo);
+        gl.clearColor(0, 0, 0, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      cpuH.fill(0);
+      cpuV.fill(0);
+    }
+
+    // FFT Ocean FBOs (256x256 GPU Cooley-Tukey IFFT)
+    const FFT_N = 256;
+    const FFT_STAGES = 8;
+    const OCEAN_WORLD_SCALE = 36.0;
+    const butterflyTex = createButterflyTexture(FFT_N);
+    const fftFboOpts = {
+      internalFormat: gl.RGBA16F,
+      format: gl.RGBA,
+      type: gl.HALF_FLOAT,
+      filter: gl.NEAREST,
+      wrap: gl.REPEAT
+    };
+    const fftLinearOpts = {
+      internalFormat: gl.RGBA16F,
+      format: gl.RGBA,
+      type: gl.HALF_FLOAT,
+      filter: gl.LINEAR,
+      wrap: gl.REPEAT
+    };
+    const fftH0FBO = createFBO(FFT_N, FFT_N, fftFboOpts);
+    const fftEvolveFBO = createFBO(FFT_N, FFT_N, { ...fftFboOpts, attachments: 3 });
+    const fftPingFBO = createFBO(FFT_N, FFT_N, fftFboOpts);
+    const fftDispFBO = createFBO(FFT_N, FFT_N, { ...fftLinearOpts, attachments: 2 });
+    const fftTempTargets = [
+      createFBO(FFT_N, FFT_N, fftFboOpts),
+      createFBO(FFT_N, FFT_N, fftFboOpts),
+      createFBO(FFT_N, FFT_N, fftFboOpts)
+    ];
+
+    let spectrumDirty = true;
+    function updateFFTSpectrum() {
+      const wd = (state.windDirDeg * Math.PI) / 180;
+      gl.viewport(0, 0, FFT_N, FFT_N);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fftH0FBO.fbo);
+      gl.useProgram(progFftSpec.prog);
+      gl.uniform1f(progFftSpec.u.uN, FFT_N);
+      gl.uniform1f(progFftSpec.u.uL, OCEAN_WORLD_SCALE);
+      gl.uniform2f(progFftSpec.u.uWindDir, Math.cos(wd), Math.sin(wd));
+      gl.uniform1f(progFftSpec.u.uWindSpeed, Math.max(state.windSpeed, 1.0));
+      gl.uniform1f(progFftSpec.u.uAmplitude, 0.00055);
+      gl.bindVertexArray(fsVAO);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      spectrumDirty = false;
+    }
+
+    function runButterflyIFFT(srcTex, destFBO) {
+      gl.useProgram(progFftButterfly.prog);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, butterflyTex);
+      gl.uniform1i(progFftButterfly.u.uButterfly, 0);
+      gl.uniform1i(progFftButterfly.u.uTotalStages, FFT_STAGES);
+
+      let pingTex = srcTex;
+      let pongFBO = fftPingFBO;
+      let toggle = false;
+
+      // Horizontal pass
+      gl.uniform1i(progFftButterfly.u.uDirection, 0);
+      for (let s = 0; s < FFT_STAGES; s++) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, pongFBO.fbo);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, pingTex);
+        gl.uniform1i(progFftButterfly.u.uSrc, 1);
+        gl.uniform1i(progFftButterfly.u.uStage, s);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        pingTex = pongFBO.tex;
+        pongFBO = toggle ? fftPingFBO : destFBO;
+        toggle = !toggle;
+      }
+
+      // Vertical pass (always finish in destFBO)
+      gl.uniform1i(progFftButterfly.u.uDirection, 1);
+      for (let s = 0; s < FFT_STAGES; s++) {
+        const target = s === FFT_STAGES - 1 ? destFBO : pongFBO;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, pingTex);
+        gl.uniform1i(progFftButterfly.u.uSrc, 1);
+        gl.uniform1i(progFftButterfly.u.uStage, s);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        pingTex = target.tex;
+        pongFBO = target === fftPingFBO ? destFBO : fftPingFBO;
+      }
+    }
+
+    function stepFFTOcean() {
+      if (spectrumDirty) updateFFTSpectrum();
+      gl.viewport(0, 0, FFT_N, FFT_N);
+      gl.bindVertexArray(fsVAO);
+
+      // 1. Time evolve h0(k) -> Dy, Dx, Dz
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fftEvolveFBO.fbo);
+      gl.useProgram(progFftEvolve.prog);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, fftH0FBO.tex);
+      gl.uniform1i(progFftEvolve.u.uH0, 0);
+      gl.uniform1f(progFftEvolve.u.uN, FFT_N);
+      gl.uniform1f(progFftEvolve.u.uL, OCEAN_WORLD_SCALE);
+      gl.uniform1f(progFftEvolve.u.uTime, state.simTime);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+      // 2. Inverse FFT on Dy, Dx, Dz
+      for (let c = 0; c < 3; c++) {
+        runButterflyIFFT(fftEvolveFBO.textures[c], fftTempTargets[c]);
+      }
+
+      // 3. Finalize displacement + normal + Jacobian foam
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fftDispFBO.fbo);
+      gl.useProgram(progFftFinalize.prog);
+      for (let c = 0; c < 3; c++) {
+        gl.activeTexture(gl.TEXTURE0 + c);
+        gl.bindTexture(gl.TEXTURE_2D, fftTempTargets[c].tex);
+      }
+      gl.uniform1i(progFftFinalize.u.uDy, 0);
+      gl.uniform1i(progFftFinalize.u.uDx, 1);
+      gl.uniform1i(progFftFinalize.u.uDz, 2);
+      gl.uniform1f(progFftFinalize.u.uN, FFT_N);
+      gl.uniform1f(progFftFinalize.u.uL, OCEAN_WORLD_SCALE);
+      gl.uniform1f(progFftFinalize.u.uChoppiness, state.choppiness);
+      gl.uniform1f(progFftFinalize.u.uWaveScale, state.waveHeight);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+
+    // GPU Splash Particles (64x64 = 4,096 droplets)
+    const PART_N = 64;
+    const PART_COUNT = PART_N * PART_N;
+    const partOpts = {
+      internalFormat: gl.RGBA16F,
+      format: gl.RGBA,
+      type: gl.HALF_FLOAT,
+      filter: gl.NEAREST,
+      wrap: gl.CLAMP_TO_EDGE,
+      attachments: 2
+    };
+    const partFBOs = [createFBO(PART_N, PART_N, partOpts), createFBO(PART_N, PART_N, partOpts)];
+    let partIdx = 0;
+    const emptyPartVAO = gl.createVertexArray();
+    GLState.vaos.push(emptyPartVAO);
+
+    const pendingDrops = [];
+    const pendingSplashes = [];
+
+    function queueDrop(wx, wz, radiusWorld, strength) {
+      const uvx = wx / (WATER_HALF * 2) + 0.5;
+      const uvy = wz / (WATER_HALF * 2) + 0.5;
+      if (uvx < -0.05 || uvx > 1.05 || uvy < -0.05 || uvy > 1.05) return;
+      const rUv = radiusWorld / (WATER_HALF * 2);
+      pendingDrops.push(uvx, uvy, rUv, strength);
+      cpuAddDrop(uvx, uvy, rUv, strength);
+    }
+
+    function queueSplash(wx, wy, wz, speed) {
+      if (pendingSplashes.length < 32) {
+        pendingSplashes.push(wx, wy, wz, speed);
+      }
+    }
+
+    // Rigid Bodies (Archimedes Buoyancy + Drag + Water Displacement)
+    const bodies = [];
+    function spawnBody(type, x, y, z) {
+      if (bodies.length >= 10) bodies.shift();
+      const cfg = {
+        ball: { radius: 0.45, density: 0.42, mesh: ballMesh, drag: 1.8 },
+        duck: { radius: 0.44, density: 0.48, mesh: duckMesh, drag: 2.2 },
+        boat: { radius: 0.58, density: 0.52, mesh: boatMesh, drag: 2.4 }
+      }[type];
+      bodies.push({
+        type,
+        pos: [x, y, z],
+        vel: [0, 0, 0],
+        rot: [0, Math.random() * Math.PI * 2, 0], // pitch, yaw, roll
+        angVel: [0, 0, 0],
+        radius: cfg.radius,
+        density: cfg.density,
+        drag: cfg.drag,
+        mesh: cfg.mesh,
+        prevSubmerged: 0,
+        lastWakeTime: 0
+      });
+    }
+
+    function resetBodies() {
+      bodies.length = 0;
+      spawnBody("ball", -1.6, 0.35, -1.0);
+      spawnBody("duck", 1.5, 0.25, 1.1);
+      spawnBody("boat", 0.2, 0.25, -2.0);
+    }
+
+    function stepBodies(dt) {
+      const g = 9.81;
+      const gravX = state.tiltVec[0] * g;
+      const gravY = state.tiltVec[1] * g;
+      const gravZ = state.tiltVec[2] * g;
+
+      for (let i = 0; i < bodies.length; i++) {
+        const b = bodies[i];
+        const r = b.radius;
+        const hC = sampleWaterHeightAt(b.pos[0], b.pos[2]);
+        const hX1 = sampleWaterHeightAt(b.pos[0] + r * 0.7, b.pos[2]);
+        const hX0 = sampleWaterHeightAt(b.pos[0] - r * 0.7, b.pos[2]);
+        const hZ1 = sampleWaterHeightAt(b.pos[0], b.pos[2] + r * 0.7);
+        const hZ0 = sampleWaterHeightAt(b.pos[0], b.pos[2] - r * 0.7);
+
+        // Submerged fraction (Archimedes spherical-cap / box approximation)
+        const depth = (hC + r * 0.55) - b.pos[1];
+        const sub = clamp(depth / (2 * r), 0, 1);
+
+        // Buoyancy upward force relative to density
+        const buoyRatio = (sub / b.density);
+        const buoyAccel = buoyRatio * g;
+
+        // Apply gravity + buoyancy + hydrodynamic drag
+        b.vel[0] += gravX * dt;
+        b.vel[1] += (gravY + buoyAccel) * dt;
+        b.vel[2] += gravZ * dt;
+
+        // Wave slope push
+        const slopeX = (hX0 - hX1) / (1.4 * r);
+        const slopeZ = (hZ0 - hZ1) / (1.4 * r);
+        b.vel[0] += slopeX * sub * 4.5 * dt;
+        b.vel[2] += slopeZ * sub * 4.5 * dt;
+
+        // Quadratic + linear fluid drag (scales with viscosity)
+        const fluidDrag = b.drag * (1.0 + state.viscosity * 6.0) * sub + 0.12;
+        const dampLin = Math.exp(-fluidDrag * dt);
+        b.vel[0] *= dampLin;
+        b.vel[1] *= Math.exp(-(b.drag * 1.4 * sub + 0.08) * dt);
+        b.vel[2] *= dampLin;
+
+        // Clamp velocity
+        b.vel[0] = clamp(b.vel[0], -12, 12);
+        b.vel[1] = clamp(b.vel[1], -14, 14);
+        b.vel[2] = clamp(b.vel[2], -12, 12);
+
+        b.pos[0] += b.vel[0] * dt;
+        b.pos[1] += b.vel[1] * dt;
+        b.pos[2] += b.vel[2] * dt;
+
+        // Tilt alignment to wave normal + angular damping
+        const targetPitch = clamp(-slopeZ * 0.55, -0.55, 0.55);
+        const targetRoll = clamp(slopeX * 0.55, -0.55, 0.55);
+        b.angVel[0] += (targetPitch - b.rot[0]) * 14.0 * sub * dt;
+        b.angVel[2] += (targetRoll - b.rot[2]) * 14.0 * sub * dt;
+        const angDamp = Math.exp(-(2.8 + state.viscosity * 8.0) * dt);
+        b.angVel[0] *= angDamp;
+        b.angVel[1] *= angDamp;
+        b.angVel[2] *= angDamp;
+        b.rot[0] += b.angVel[0] * dt;
+        b.rot[1] += b.angVel[1] * dt;
+        b.rot[2] += b.angVel[2] * dt;
+
+        // Pool wall & floor collisions
+        if (state.mode === "pool") {
+          const limit = WATER_HALF - r - 0.05;
+          if (b.pos[0] < -limit) { b.pos[0] = -limit; b.vel[0] = Math.abs(b.vel[0]) * 0.55; }
+          if (b.pos[0] > limit)  { b.pos[0] = limit;  b.vel[0] = -Math.abs(b.vel[0]) * 0.55; }
+          if (b.pos[2] < -limit) { b.pos[2] = -limit; b.vel[2] = Math.abs(b.vel[2]) * 0.55; }
+          if (b.pos[2] > limit)  { b.pos[2] = limit;  b.vel[2] = -Math.abs(b.vel[2]) * 0.55; }
+          const minFloor = POOL_FLOOR_Y + r * 0.8;
+          if (b.pos[1] < minFloor) { b.pos[1] = minFloor; b.vel[1] = Math.max(0, b.vel[1]); }
+        } else {
+          const oceanLimit = 14.0;
+          if (Math.abs(b.pos[0]) > oceanLimit) b.vel[0] -= Math.sign(b.pos[0]) * 2.5 * dt;
+          if (Math.abs(b.pos[2]) > oceanLimit) b.vel[2] -= Math.sign(b.pos[2]) * 2.5 * dt;
+        }
+
+        // Body-body sphere separation
+        for (let j = i + 1; j < bodies.length; j++) {
+          const o = bodies[j];
+          const dx = o.pos[0] - b.pos[0], dy = o.pos[1] - b.pos[1], dz = o.pos[2] - b.pos[2];
+          const minDist = r + o.radius;
+          const dist = Math.hypot(dx, dy, dz);
+          if (dist > 1e-4 && dist < minDist) {
+            const nx = dx / dist, ny = dy / dist, nz = dz / dist;
+            const overlap = (minDist - dist) * 0.5;
+            b.pos[0] -= nx * overlap; b.pos[1] -= ny * overlap; b.pos[2] -= nz * overlap;
+            o.pos[0] += nx * overlap; o.pos[1] += ny * overlap; o.pos[2] += nz * overlap;
+            const relV = (b.vel[0] - o.vel[0]) * nx + (b.vel[1] - o.vel[1]) * ny + (b.vel[2] - o.vel[2]) * nz;
+            if (relV > 0) {
+              const imp = relV * 0.7;
+              b.vel[0] -= nx * imp; b.vel[1] -= ny * imp; b.vel[2] -= nz * imp;
+              o.vel[0] += nx * imp; o.vel[1] += ny * imp; o.vel[2] += nz * imp;
+            }
+          }
+        }
+
+        // Entry splash & continuous wake ripples
+        if (b.prevSubmerged < 0.08 && sub >= 0.08 && b.vel[1] < -1.3) {
+          const impact = clamp(-b.vel[1] * 0.055, 0.04, 0.36);
+          queueDrop(b.pos[0], b.pos[2], r * 1.35, -impact);
+          queueSplash(b.pos[0], hC + 0.05, b.pos[2], clamp(-b.vel[1] * 0.9, 1.5, 6.5));
+        } else if (sub > 0.05 && state.simTime - b.lastWakeTime > 0.045) {
+          const spd = Math.hypot(b.vel[0], b.vel[2]);
+          if (spd > 0.35 || Math.abs(b.vel[1]) > 0.45) {
+            const wakeStr = clamp(spd * 0.014 + Math.abs(b.vel[1]) * 0.012, 0.005, 0.075);
+            queueDrop(b.pos[0], b.pos[2], r * 0.9, -wakeStr);
+            b.lastWakeTime = state.simTime;
+          }
+        }
+        b.prevSubmerged = sub;
+      }
+    }
+
+    function stepSimulation(dt) {
+      state.simTime += dt;
+
+      // Rain spawns
+      if (state.rainEnabled && state.rainRate > 0.01) {
+        const drops = Math.floor(state.rainRate * 4 + (Math.random() < (state.rainRate * 4) % 1 ? 1 : 0));
+        for (let i = 0; i < drops; i++) {
+          const rx = (Math.random() * 2 - 1) * (WATER_HALF - 0.3);
+          const rz = (Math.random() * 2 - 1) * (WATER_HALF - 0.3);
+          queueDrop(rx, rz, 0.22 + Math.random() * 0.14, -(0.04 + Math.random() * 0.05));
+          if (Math.random() < 0.25) {
+            queueSplash(rx, 0.05, rz, 1.4 + Math.random() * 1.2);
+          }
+        }
+      }
+
+      // Pour stream while holding pointer on water
+      if (pointer.pouring) {
+        const px = pointer.pourPos[0] + (Math.random() - 0.5) * 0.12;
+        const pz = pointer.pourPos[2] + (Math.random() - 0.5) * 0.12;
+        queueDrop(px, pz, 0.35, -0.10);
+        queueSplash(px, 0.05, pz, 2.2);
+      }
+
+      stepCpuMirror(dt);
+      stepBodies(dt);
+
+      // 1. Apply queued wave impulses on GPU
+      gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.BLEND);
+      gl.viewport(0, 0, state.gridRes, state.gridRes);
+      gl.bindVertexArray(fsVAO);
+
+      if (pendingDrops.length > 0) {
+        const count = Math.min(24, pendingDrops.length / 4);
+        const src = waveFBOs[waveIdx];
+        const dst = waveFBOs[1 - waveIdx];
+        gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo);
+        gl.useProgram(progWaveDrop.prog);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, src.tex);
+        gl.uniform1i(progWaveDrop.u.uState, 0);
+        gl.uniform1i(progWaveDrop.u.uDropCount, count);
+        gl.uniform4fv(progWaveDrop.u.uDrops, new Float32Array(pendingDrops.slice(0, count * 4)));
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        waveIdx = 1 - waveIdx;
+        pendingDrops.length = 0;
+      }
+
+      // 2. Step shallow-water wave equation (2 substeps for stability at high res)
+      for (let s = 0; s < 2; s++) {
+        const src = waveFBOs[waveIdx];
+        const dst = waveFBOs[1 - waveIdx];
+        gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo);
+        gl.useProgram(progWaveStep.prog);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, src.tex);
+        gl.uniform1i(progWaveStep.u.uState, 0);
+        gl.uniform2f(progWaveStep.u.uTexel, 1 / state.gridRes, 1 / state.gridRes);
+        gl.uniform1f(progWaveStep.u.uDt, dt * 0.5);
+        gl.uniform1f(progWaveStep.u.uWaveSpeed, 11.5 * (state.gridRes / 512));
+        gl.uniform1f(progWaveStep.u.uDamping, state.damping);
+        gl.uniform1f(progWaveStep.u.uViscosity, state.viscosity);
+        gl.uniform1i(progWaveStep.u.uBoundaryMode, state.mode === "ocean" ? 1 : 0);
+        gl.uniform3fv(progWaveStep.u.uTilt, state.tiltVec);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        waveIdx = 1 - waveIdx;
+      }
+
+      // 3. Recompute normal texture
+      gl.bindFramebuffer(gl.FRAMEBUFFER, normFBO.fbo);
+      gl.useProgram(progWaveNorm.prog);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, waveFBOs[waveIdx].tex);
+      gl.uniform1i(progWaveNorm.u.uState, 0);
+      gl.uniform2f(progWaveNorm.u.uTexel, 1 / state.gridRes, 1 / state.gridRes);
+      gl.uniform1f(progWaveNorm.u.uScale, state.gridRes / (WATER_HALF * 4.0));
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+      // 4. Step GPU FFT Ocean if active
+      if (state.mode === "ocean") {
+        stepFFTOcean();
+      }
+
+      // 5. Step GPU Splash Particles
+      gl.viewport(0, 0, PART_N, PART_N);
+      const pSrc = partFBOs[partIdx];
+      const pDst = partFBOs[1 - partIdx];
+      gl.bindFramebuffer(gl.FRAMEBUFFER, pDst.fbo);
+      gl.useProgram(progPartStep.prog);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, pSrc.textures[0]);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, pSrc.textures[1]);
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, waveFBOs[waveIdx].tex);
+      gl.uniform1i(progPartStep.u.uPosTex, 0);
+      gl.uniform1i(progPartStep.u.uVelTex, 1);
+      gl.uniform1i(progPartStep.u.uWaveTex, 2);
+      gl.uniform1f(progPartStep.u.uDt, dt);
+      gl.uniform3f(progPartStep.u.uGravity, state.tiltVec[0] * 9.81, state.tiltVec[1] * 9.81, state.tiltVec[2] * 9.81);
+      gl.uniform1f(progPartStep.u.uWaterHalf, WATER_HALF);
+      const spCount = Math.min(8, pendingSplashes.length / 4);
+      gl.uniform1i(progPartStep.u.uSpawnCount, spCount);
+      if (spCount > 0) {
+        gl.uniform4fv(progPartStep.u.uSpawns, new Float32Array(pendingSplashes.slice(0, spCount * 4)));
+      }
+      gl.uniform1f(progPartStep.u.uTime, state.simTime);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      partIdx = 1 - partIdx;
+      pendingSplashes.length = 0;
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+
+    // =========================================================================
+    // SECTION 7: RENDERER, ORBIT CAMERA, INTERACTION, GYRO & UI
+    // =========================================================================
+    const camera = {
+      target: Vec3.create(0, -0.35, 0),
+      yaw: 0.68,
+      pitch: 0.44,
+      dist: 13.5,
+      velYaw: 0,
+      velPitch: 0,
+      velDist: 0,
+      pos: Vec3.create(0, 6, 12),
+      view: Mat4.create(),
+      proj: Mat4.create(),
+      viewProj: Mat4.create(),
+      invViewProj: Mat4.create(),
+      near: 0.1,
+      far: 260.0
+    };
+
+    function updateCamera(dt, w, h) {
+      if (state.underwater) {
+        camera.target[1] = lerp(camera.target[1], -1.25, 0.12);
+        camera.pitch = lerp(camera.pitch, -0.14, 0.1);
+        camera.dist = lerp(camera.dist, 4.8, 0.1);
+      } else {
+        camera.target[1] = lerp(camera.target[1], -0.35, 0.12);
+      }
+
+      camera.yaw += camera.velYaw * dt;
+      camera.pitch = clamp(camera.pitch + camera.velPitch * dt, -1.25, 1.45);
+      camera.dist = clamp(camera.dist + camera.velDist * dt, 3.2, state.mode === "ocean" ? 55.0 : 28.0);
+
+      const inertiaDamp = Math.exp(-8.0 * dt);
+      camera.velYaw *= inertiaDamp;
+      camera.velPitch *= inertiaDamp;
+      camera.velDist *= Math.exp(-10.0 * dt);
+
+      const cp = Math.cos(camera.pitch);
+      camera.pos[0] = camera.target[0] + camera.dist * cp * Math.sin(camera.yaw);
+      camera.pos[1] = camera.target[1] + camera.dist * Math.sin(camera.pitch);
+      camera.pos[2] = camera.target[2] + camera.dist * cp * Math.cos(camera.yaw);
+
+      // Keep camera inside pool bounds when underwater
+      if (state.underwater && state.mode === "pool") {
+        camera.pos[0] = clamp(camera.pos[0], -WATER_HALF + 0.6, WATER_HALF - 0.6);
+        camera.pos[2] = clamp(camera.pos[2], -WATER_HALF + 0.6, WATER_HALF - 0.6);
+        camera.pos[1] = clamp(camera.pos[1], POOL_FLOOR_Y + 0.35, -0.35);
+      }
+
+      Mat4.lookAt(camera.view, camera.pos, camera.target, [0, 1, 0]);
+      Mat4.perspective(camera.proj, (50 * Math.PI) / 180, w / Math.max(h, 1), camera.near, camera.far);
+      Mat4.multiply(camera.viewProj, camera.proj, camera.view);
+      Mat4.invert(camera.invViewProj, camera.viewProj);
+    }
+
+    // Screen-size FBOs (Scene HDR, Refraction copy + depth, Planar Reflection, Bloom)
+    let viewW = 1, viewH = 1;
+    let sceneFBO = null, refractFBO = null, reflectFBO = null;
+    let bloomFBOs = [null, null];
+
+    function resizeScreenBuffers(w, h) {
+      viewW = Math.max(1, w);
+      viewH = Math.max(1, h);
+      destroyFBO(sceneFBO);
+      destroyFBO(refractFBO);
+      destroyFBO(reflectFBO);
+      destroyFBO(bloomFBOs[0]);
+      destroyFBO(bloomFBOs[1]);
+
+      const hdrOpts = { internalFormat: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT, filter: gl.LINEAR, depth: true };
+      sceneFBO = createFBO(viewW, viewH, hdrOpts);
+      refractFBO = createFBO(viewW, viewH, { internalFormat: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT, filter: gl.LINEAR, depthTexture: true });
+      reflectFBO = createFBO(Math.max(1, Math.floor(viewW * 0.5)), Math.max(1, Math.floor(viewH * 0.5)), hdrOpts);
+      const bw = Math.max(1, Math.floor(viewW * 0.25));
+      const bh = Math.max(1, Math.floor(viewH * 0.25));
+      bloomFBOs[0] = createFBO(bw, bh, { internalFormat: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT, filter: gl.LINEAR });
+      bloomFBOs[1] = createFBO(bw, bh, { internalFormat: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT, filter: gl.LINEAR });
+    }
+
+    const identityModel = Mat4.create();
+    const tmpModel = Mat4.create();
+    const tmpReflectView = Mat4.create();
+    const tmpReflectVP = Mat4.create();
+    const tmpReflectInvVP = Mat4.create();
+
+    function getSunInfo() {
+      const elev = (state.sunElevDeg * Math.PI) / 180;
+      const azim = 0.72;
+      const dir = Vec3.create(Math.cos(elev) * Math.cos(azim), Math.sin(elev), Math.cos(elev) * Math.sin(azim));
+      Vec3.normalize(dir, dir);
+      const warm = smoothstep(0.05, 0.55, dir[1]);
+      const col = [lerp(1.45, 1.15, warm), lerp(0.72, 1.08, warm), lerp(0.45, 1.0, warm)];
+      return { dir, col };
+    }
+
+    function eulerToQuat(pitch, yaw, roll) {
+      const cy = Math.cos(yaw * 0.5), sy = Math.sin(yaw * 0.5);
+      const cp = Math.cos(pitch * 0.5), sp = Math.sin(pitch * 0.5);
+      const cr = Math.cos(roll * 0.5), sr = Math.sin(roll * 0.5);
+      return [
+        sr * cp * cy - cr * sp * sy,
+        cr * sp * cy + sr * cp * sy,
+        cr * cp * sy - sr * sp * cy,
+        cr * cp * cy + sr * sp * sy
+      ];
+    }
+
+    function drawSky(invVP, camPos, sun, flipY) {
+      gl.depthMask(false);
+      gl.disable(gl.DEPTH_TEST);
+      gl.useProgram(progSky.prog);
+      gl.uniformMatrix4fv(progSky.u.uInvViewProj, false, invVP);
+      gl.uniform3fv(progSky.u.uCamPos, camPos);
+      gl.uniform3fv(progSky.u.uSunDir, sun.dir);
+      gl.uniform3fv(progSky.u.uSunColor, sun.col);
+      gl.uniform1f(progSky.u.uTime, state.simTime);
+      gl.uniform1i(progSky.u.uOceanMode, state.mode === "ocean" ? 1 : 0);
+      gl.uniform1f(progSky.u.uFlipY, flipY);
+      gl.bindVertexArray(fsVAO);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.depthMask(true);
+      gl.enable(gl.DEPTH_TEST);
+    }
+
+    function drawSolids(vp, camPos, sun, clipSign) {
+      gl.useProgram(progSolid.prog);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, waveFBOs[waveIdx].tex);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, normFBO.tex);
+      gl.uniform1i(progSolid.u.uWaveTex, 0);
+      gl.uniform1i(progSolid.u.uNormalTex, 1);
+      gl.uniform1i(progSolid.u.uOceanMode, state.mode === "ocean" ? 1 : 0);
+      gl.uniform1f(progSolid.u.uWaterHalf, WATER_HALF);
+      gl.uniform3fv(progSolid.u.uCamPos, camPos);
+      gl.uniform3fv(progSolid.u.uSunDir, sun.dir);
+      gl.uniform3fv(progSolid.u.uSunColor, sun.col);
+      gl.uniform3fv(progSolid.u.uWaterTint, state.waterTint);
+      gl.uniform1f(progSolid.u.uClarity, state.clarity);
+      gl.uniform1f(progSolid.u.uTime, state.simTime);
+      gl.uniform1f(progSolid.u.uClipSign, clipSign);
+      gl.uniformMatrix4fv(progSolid.u.uViewProj, false, vp);
+
+      const bodyArr = new Float32Array(40);
+      for (let i = 0; i < bodies.length; i++) {
+        bodyArr[i * 4] = bodies[i].pos[0];
+        bodyArr[i * 4 + 1] = bodies[i].pos[1];
+        bodyArr[i * 4 + 2] = bodies[i].pos[2];
+        bodyArr[i * 4 + 3] = bodies[i].radius;
+      }
+      gl.uniform1i(progSolid.u.uBodyCount, bodies.length);
+      gl.uniform4fv(progSolid.u.uBodies, bodyArr);
+
+      // Draw Pool Tank in pool mode
+      if (state.mode === "pool") {
+        gl.uniform1i(progSolid.u.uIsPool, 1);
+        gl.uniformMatrix4fv(progSolid.u.uModel, false, identityModel);
+        gl.bindVertexArray(poolMesh.vao);
+        gl.drawElements(gl.TRIANGLES, poolMesh.count, poolMesh.indexType, 0);
+      }
+
+      // Draw Rigid Bodies
+      gl.uniform1i(progSolid.u.uIsPool, 0);
+      for (const b of bodies) {
+        const q = eulerToQuat(b.rot[0], b.rot[1], b.rot[2]);
+        Mat4.fromQuatTranslationScale(tmpModel, q, b.pos, 1.0);
+        gl.uniformMatrix4fv(progSolid.u.uModel, false, tmpModel);
+        gl.bindVertexArray(b.mesh.vao);
+        gl.drawElements(gl.TRIANGLES, b.mesh.count, b.mesh.indexType, 0);
+      }
+      gl.bindVertexArray(null);
+    }
+
+    function renderFrame() {
+      const sun = getSunInfo();
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      gl.disable(gl.CULL_FACE);
+
+      // 1. Planar Reflection Pass (mirrored camera across y = 0)
+      if (camera.pos[1] > -0.1) {
+        const reflCamPos = [camera.pos[0], -camera.pos[1], camera.pos[2]];
+        const reflTarget = [camera.target[0], -camera.target[1], camera.target[2]];
+        Mat4.lookAt(tmpReflectView, reflCamPos, reflTarget, [0, 1, 0]);
+        Mat4.multiply(tmpReflectVP, camera.proj, tmpReflectView);
+        Mat4.invert(tmpReflectInvVP, tmpReflectVP);
+
+        gl.viewport(0, 0, reflectFBO.w, reflectFBO.h);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, reflectFBO.fbo);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        drawSky(tmpReflectInvVP, reflCamPos, sun, 1.0);
+        drawSolids(tmpReflectVP, reflCamPos, sun, 1.0);
+      }
+
+      // 2. Refraction Pre-Pass (scene without water surface)
+      gl.viewport(0, 0, viewW, viewH);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, refractFBO.fbo);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      drawSky(camera.invViewProj, camera.pos, sun, 1.0);
+      drawSolids(camera.viewProj, camera.pos, sun, 0.0);
+
+      // 3. Main HDR Scene Pass
+      gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFBO.fbo);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      drawSky(camera.invViewProj, camera.pos, sun, 1.0);
+      drawSolids(camera.viewProj, camera.pos, sun, 0.0);
+
+      // Water Surface
+      gl.useProgram(progWater.prog);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, waveFBOs[waveIdx].tex);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, normFBO.tex);
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, fftDispFBO.textures[0]);
+      gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, fftDispFBO.textures[1]);
+      gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, foamTex);
+      gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, refractFBO.tex);
+      gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, refractFBO.depthTex);
+      gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, reflectFBO.tex);
+
+      gl.uniform1i(progWater.u.uWaveTex, 0);
+      gl.uniform1i(progWater.u.uNormalTex, 1);
+      gl.uniform1i(progWater.u.uOceanDispTex, 2);
+      gl.uniform1i(progWater.u.uOceanNormTex, 3);
+      gl.uniform1i(progWater.u.uFoamTex, 4);
+      gl.uniform1i(progWater.u.uRefractTex, 5);
+      gl.uniform1i(progWater.u.uRefractDepthTex, 6);
+      gl.uniform1i(progWater.u.uReflectTex, 7);
+
+      gl.uniformMatrix4fv(progWater.u.uViewProj, false, camera.viewProj);
+      gl.uniformMatrix4fv(progWater.u.uInvViewProj, false, camera.invViewProj);
+      gl.uniform1i(progWater.u.uOceanMode, state.mode === "ocean" ? 1 : 0);
+      gl.uniform1f(progWater.u.uWaterHalf, WATER_HALF);
+      gl.uniform1f(progWater.u.uOceanScale, OCEAN_WORLD_SCALE);
+      gl.uniform1f(progWater.u.uWaveHeight, state.waveHeight);
+      gl.uniform3fv(progWater.u.uCamPos, camera.pos);
+      gl.uniform3fv(progWater.u.uSunDir, sun.dir);
+      gl.uniform3fv(progWater.u.uSunColor, sun.col);
+      gl.uniform3fv(progWater.u.uWaterTint, state.waterTint);
+      gl.uniform1f(progWater.u.uClarity, state.clarity);
+      gl.uniform1f(progWater.u.uTime, state.simTime);
+      gl.uniform2f(progWater.u.uResolution, viewW, viewH);
+      gl.uniform1f(progWater.u.uNear, camera.near);
+      gl.uniform1f(progWater.u.uFar, camera.far);
+
+      const wm = state.mode === "ocean" ? waterOceanMesh : waterPoolMesh;
+      gl.bindVertexArray(wm.vao);
+      gl.drawElements(gl.TRIANGLES, wm.count, wm.indexType, 0);
+
+      // Splash Particles (alpha blended)
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      gl.useProgram(progPartDraw.prog);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, partFBOs[partIdx].textures[0]);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, partFBOs[partIdx].textures[1]);
+      gl.uniform1i(progPartDraw.u.uPosTex, 0);
+      gl.uniform1i(progPartDraw.u.uVelTex, 1);
+      gl.uniformMatrix4fv(progPartDraw.u.uViewProj, false, camera.viewProj);
+      gl.uniform1f(progPartDraw.u.uTexSize, PART_N);
+      gl.uniform1f(progPartDraw.u.uViewportH, viewH);
+      gl.uniform3fv(progPartDraw.u.uSunColor, sun.col);
+      gl.bindVertexArray(emptyPartVAO);
+      gl.drawArrays(gl.POINTS, 0, PART_COUNT);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+
+      // 4. Bloom Extract + Separable Blur
+      gl.disable(gl.DEPTH_TEST);
+      gl.bindVertexArray(fsVAO);
+      gl.viewport(0, 0, bloomFBOs[0].w, bloomFBOs[0].h);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, bloomFBOs[0].fbo);
+      gl.useProgram(progBloomExtract.prog);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sceneFBO.tex);
+      gl.uniform1i(progBloomExtract.u.uScene, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+      gl.useProgram(progBloomBlur.prog);
+      for (let pass = 0; pass < 2; pass++) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, bloomFBOs[1].fbo);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, bloomFBOs[0].tex);
+        gl.uniform1i(progBloomBlur.u.uTex, 0);
+        gl.uniform2f(progBloomBlur.u.uDir, 1 / bloomFBOs[0].w, 0);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, bloomFBOs[0].fbo);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, bloomFBOs[1].tex);
+        gl.uniform2f(progBloomBlur.u.uDir, 0, 1 / bloomFBOs[0].h);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
+
+      // 5. Final ACES Tone Mapping & sRGB Composite to Screen
+      gl.viewport(0, 0, viewW, viewH);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.useProgram(progComposite.prog);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sceneFBO.tex);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, bloomFBOs[0].tex);
+      gl.uniform1i(progComposite.u.uScene, 0);
+      gl.uniform1i(progComposite.u.uBloom, 1);
+      gl.uniform1i(progComposite.u.uUnderwaterTint, camera.pos[1] < 0.0 ? 1 : 0);
+      gl.uniform3fv(progComposite.u.uWaterTint, state.waterTint);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+
+    // --- Raycasting for Water Click, Pouring & Rigid-Body Dragging ---
+    function screenRay(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const nx = ((clientX - rect.left) / rect.width) * 2 - 1;
+      const ny = 1 - ((clientY - rect.top) / rect.height) * 2;
+      const inv = camera.invViewProj;
+      const unproject = (z) => {
+        const x = inv[0] * nx + inv[4] * ny + inv[8] * z + inv[12];
+        const y = inv[1] * nx + inv[5] * ny + inv[9] * z + inv[13];
+        const zz = inv[2] * nx + inv[6] * ny + inv[10] * z + inv[14];
+        const w = inv[3] * nx + inv[7] * ny + inv[11] * z + inv[15];
+        return [x / w, y / w, zz / w];
+      };
+      const p0 = unproject(-1);
+      const p1 = unproject(1);
+      const dir = Vec3.normalize(Vec3.create(), [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]]);
+      return { orig: camera.pos, dir };
+    }
+
+    function intersectPlaneY0(ray) {
+      if (Math.abs(ray.dir[1]) < 1e-4) return null;
+      const t = -ray.orig[1] / ray.dir[1];
+      if (t <= 0) return null;
+      return [ray.orig[0] + ray.dir[0] * t, 0, ray.orig[2] + ray.dir[2] * t];
+    }
+
+    function pickBody(ray) {
+      let best = null, bestT = 1e9;
+      for (const b of bodies) {
+        const oc = [ray.orig[0] - b.pos[0], ray.orig[1] - b.pos[1], ray.orig[2] - b.pos[2]];
+        const bDot = Vec3.dot(oc, ray.dir);
+        const r = b.radius * 1.25;
+        const c = Vec3.dot(oc, oc) - r * r;
+        const disc = bDot * bDot - c;
+        if (disc >= 0) {
+          const t = -bDot - Math.sqrt(disc);
+          if (t > 0 && t < bestT) { bestT = t; best = b; }
+        }
+      }
+      return best;
+    }
+
+    const pointer = {
+      activePointers: new Map(),
+      mode: "none", // "orbit" | "pour" | "dragBody"
+      draggedBody: null,
+      pouring: false,
+      pourPos: [0, 0, 0],
+      lastX: 0,
+      lastY: 0,
+      pinchDist: 0
+    };
+
+    canvas.addEventListener("pointerdown", (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      pointer.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (pointer.activePointers.size === 2) {
+        pointer.mode = "pinch";
+        pointer.pouring = false;
+        pointer.draggedBody = null;
+        const pts = [...pointer.activePointers.values()];
+        pointer.pinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        return;
+      }
+
+      pointer.lastX = e.clientX;
+      pointer.lastY = e.clientY;
+
+      if (e.button === 2 || e.shiftKey) {
+        pointer.mode = "orbit";
+        return;
+      }
+
+      const ray = screenRay(e.clientX, e.clientY);
+      const hitBody = pickBody(ray);
+      if (hitBody) {
+        pointer.mode = "dragBody";
+        pointer.draggedBody = hitBody;
+        return;
+      }
+
+      const hitWater = intersectPlaneY0(ray);
+      const inWater = hitWater && (state.mode === "ocean"
+        ? (Math.abs(hitWater[0]) < WATER_HALF && Math.abs(hitWater[2]) < WATER_HALF)
+        : (Math.abs(hitWater[0]) <= WATER_HALF && Math.abs(hitWater[2]) <= WATER_HALF));
+      if (inWater) {
+        pointer.mode = "pour";
+        pointer.pouring = true;
+        pointer.pourPos = hitWater;
+        queueDrop(hitWater[0], hitWater[2], 0.52, -0.22);
+        queueSplash(hitWater[0], 0.08, hitWater[2], 3.2);
+      } else {
+        pointer.mode = "orbit";
+      }
+    });
+
+    canvas.addEventListener("pointermove", (e) => {
+      if (!pointer.activePointers.has(e.pointerId)) return;
+      pointer.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (pointer.mode === "pinch" && pointer.activePointers.size >= 2) {
+        const pts = [...pointer.activePointers.values()];
+        const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        const delta = d - pointer.pinchDist;
+        pointer.pinchDist = d;
+        camera.velDist -= delta * 0.14;
+        return;
+      }
+
+      const dx = e.clientX - pointer.lastX;
+      const dy = e.clientY - pointer.lastY;
+      pointer.lastX = e.clientX;
+      pointer.lastY = e.clientY;
+
+      if (pointer.mode === "orbit") {
+        camera.velYaw -= dx * 0.032;
+        camera.velPitch += dy * 0.032;
+      } else if (pointer.mode === "pour") {
+        const ray = screenRay(e.clientX, e.clientY);
+        const hw = intersectPlaneY0(ray);
+        if (hw && Math.abs(hw[0]) <= WATER_HALF && Math.abs(hw[2]) <= WATER_HALF) {
+          pointer.pourPos = hw;
+        }
+      } else if (pointer.mode === "dragBody" && pointer.draggedBody) {
+        const ray = screenRay(e.clientX, e.clientY);
+        const hw = intersectPlaneY0(ray);
+        if (hw) {
+          const b = pointer.draggedBody;
+          const tx = clamp(hw[0], -WATER_HALF + b.radius, WATER_HALF - b.radius);
+          const tz = clamp(hw[2], -WATER_HALF + b.radius, WATER_HALF - b.radius);
+          b.vel[0] = (tx - b.pos[0]) * 14.0;
+          b.vel[2] = (tz - b.pos[2]) * 14.0;
+          b.vel[1] = Math.max(b.vel[1], 0.4);
+          b.pos[0] = lerp(b.pos[0], tx, 0.35);
+          b.pos[2] = lerp(b.pos[2], tz, 0.35);
+        }
+      }
+    });
+
+    const endPointer = (e) => {
+      pointer.activePointers.delete(e.pointerId);
+      if (pointer.activePointers.size === 0) {
+        pointer.mode = "none";
+        pointer.pouring = false;
+        pointer.draggedBody = null;
+      }
+    };
+    canvas.addEventListener("pointerup", endPointer);
+    canvas.addEventListener("pointercancel", endPointer);
+    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+    canvas.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      camera.velDist += e.deltaY * 0.03;
+    }, { passive: false });
+
+    // --- Device Tilt / Gyroscope ---
+    const btnGyro = document.getElementById("btnGyro");
+    if ("DeviceOrientationEvent" in window) {
+      btnGyro.style.display = "inline-flex";
+    }
+
+    function handleOrientation(e) {
+      if (!state.gyroEnabled) return;
+      const beta = clamp((e.beta || 0), -45, 45) * (Math.PI / 180);
+      const gamma = clamp((e.gamma || 0), -45, 45) * (Math.PI / 180);
+      const gx = Math.sin(gamma);
+      const gz = Math.sin(beta);
+      const gy = -Math.sqrt(Math.max(0.2, 1 - gx * gx - gz * gz));
+      state.tiltVec = [gx, gy, gz];
+    }
+
+    btnGyro.addEventListener("click", async () => {
+      if (!state.gyroEnabled && typeof DeviceOrientationEvent.requestPermission === "function") {
+        try {
+          const res = await DeviceOrientationEvent.requestPermission();
+          if (res !== "granted") return;
+        } catch { return; }
+      }
+      state.gyroEnabled = !state.gyroEnabled;
+      btnGyro.classList.toggle("active", state.gyroEnabled);
+      btnGyro.setAttribute("aria-pressed", String(state.gyroEnabled));
+      if (state.gyroEnabled) {
+        window.addEventListener("deviceorientation", handleOrientation);
+      } else {
+        window.removeEventListener("deviceorientation", handleOrientation);
+        state.tiltVec = [0, -1, 0];
+      }
+    });
+
+    // --- UI Bindings ---
+    const ui = {
+      panel: document.getElementById("controlPanel"),
+      fpsBadge: document.getElementById("fpsBadge"),
+      btnToggleUI: document.getElementById("btnToggleUI"),
+      btnPause: document.getElementById("btnPause"),
+      btnReset: document.getElementById("btnReset"),
+      btnDropBall: document.getElementById("btnDropBall"),
+      btnRain: document.getElementById("btnRain"),
+      btnUnderwater: document.getElementById("btnUnderwater"),
+      btnScreenshot: document.getElementById("btnScreenshot"),
+      btnFullscreen: document.getElementById("btnFullscreen"),
+      btnSpawnDuck: document.getElementById("btnSpawnDuck"),
+      btnSpawnBoat: document.getElementById("btnSpawnBoat"),
+      modePool: document.getElementById("modePool"),
+      modeOcean: document.getElementById("modeOcean"),
+      selQuality: document.getElementById("selQuality"),
+      inpColor: document.getElementById("inpColor"),
+      valColorHex: document.getElementById("valColorHex"),
+      sliders: {
+        waveHeight: [document.getElementById("slWaveHeight"), document.getElementById("valWaveHeight"), v => v.toFixed(2)],
+        damping:    [document.getElementById("slDamping"),    document.getElementById("valDamping"),    v => v.toFixed(2)],
+        viscosity:  [document.getElementById("slViscosity"),  document.getElementById("valViscosity"),  v => v.toFixed(2)],
+        windSpeed:  [document.getElementById("slWind"),       document.getElementById("valWind"),       v => v.toFixed(0) + " m/s"],
+        windDirDeg: [document.getElementById("slWindDir"),    document.getElementById("valWindDir"),    v => v.toFixed(0) + "°"],
+        choppiness: [document.getElementById("slChoppiness"), document.getElementById("valChoppiness"), v => v.toFixed(2)],
+        clarity:    [document.getElementById("slClarity"),    document.getElementById("valClarity"),    v => v.toFixed(2)],
+        sunElevDeg: [document.getElementById("slSun"),        document.getElementById("valSun"),        v => v.toFixed(0) + "°"],
+        rainRate:   [document.getElementById("slRainRate"),   document.getElementById("valRainRate"),   v => v.toFixed(2)],
+        timeScale:  [document.getElementById("slTimeScale"),  document.getElementById("valTimeScale"),  v => v.toFixed(2) + "x"]
+      }
+    };
+
+    function syncUIFromState() {
+      for (const [key, [el, valEl, fmt]] of Object.entries(ui.sliders)) {
+        el.value = state[key];
+        valEl.textContent = fmt(Number(state[key]));
+      }
+      ui.inpColor.value = state.waterColorHex;
+      ui.valColorHex.textContent = state.waterColorHex;
+      ui.modePool.classList.toggle("active", state.mode === "pool");
+      ui.modeOcean.classList.toggle("active", state.mode === "ocean");
+      ui.btnRain.classList.toggle("active", state.rainEnabled);
+      ui.btnRain.setAttribute("aria-pressed", String(state.rainEnabled));
+      ui.btnUnderwater.classList.toggle("active", state.underwater);
+      ui.btnUnderwater.setAttribute("aria-pressed", String(state.underwater));
+      ui.btnPause.classList.toggle("active", state.paused);
+      ui.btnPause.textContent = state.paused ? "Resume" : "Pause";
+    }
+
+    for (const [key, [el, valEl, fmt]] of Object.entries(ui.sliders)) {
+      el.addEventListener("input", () => {
+        const v = parseFloat(el.value);
+        state[key] = v;
+        valEl.textContent = fmt(v);
+        if (key === "windSpeed" || key === "windDirDeg") spectrumDirty = true;
+        if (key === "rainRate") {
+          state.rainEnabled = v > 0.01;
+          ui.btnRain.classList.toggle("active", state.rainEnabled);
+        }
+      });
+    }
+
+    ui.inpColor.addEventListener("input", () => {
+      state.waterColorHex = ui.inpColor.value;
+      state.waterTint = hexToRgbNorm(state.waterColorHex);
+      ui.valColorHex.textContent = state.waterColorHex;
+    });
+
+    ui.modePool.addEventListener("click", () => { state.mode = "pool"; syncUIFromState(); });
+    ui.modeOcean.addEventListener("click", () => { state.mode = "ocean"; spectrumDirty = true; syncUIFromState(); });
+
+    document.querySelectorAll(".preset-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".preset-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        const p = PRESETS[btn.dataset.preset];
+        Object.assign(state, p);
+        state.waterTint = hexToRgbNorm(p.waterColorHex);
+        state.rainEnabled = p.rainRate > 0.01;
+        spectrumDirty = true;
+        if (btn.dataset.preset === "tsunami") {
+          clearWaveBuffers();
+          for (let z = -4.5; z <= 4.5; z += 0.9) {
+            queueDrop(-4.6, z, 1.35, 0.72);
+          }
+        }
+        syncUIFromState();
+      });
+    });
+
+    ui.btnDropBall.addEventListener("click", () => {
+      spawnBody("ball", (Math.random() - 0.5) * 5, 3.2, (Math.random() - 0.5) * 5);
+    });
+    ui.btnSpawnDuck.addEventListener("click", () => {
+      spawnBody("duck", (Math.random() - 0.5) * 5, 2.8, (Math.random() - 0.5) * 5);
+    });
+    ui.btnSpawnBoat.addEventListener("click", () => {
+      spawnBody("boat", (Math.random() - 0.5) * 5, 2.8, (Math.random() - 0.5) * 5);
+    });
+
+    ui.btnRain.addEventListener("click", () => {
+      state.rainEnabled = !state.rainEnabled;
+      if (state.rainEnabled && state.rainRate < 0.05) state.rainRate = 0.55;
+      else if (!state.rainEnabled) state.rainRate = 0.0;
+      syncUIFromState();
+    });
+
+    ui.btnUnderwater.addEventListener("click", () => {
+      state.underwater = !state.underwater;
+      syncUIFromState();
+    });
+
+    ui.btnPause.addEventListener("click", () => {
+      state.paused = !state.paused;
+      syncUIFromState();
+    });
+
+    ui.btnReset.addEventListener("click", () => {
+      clearWaveBuffers();
+      resetBodies();
+      queueDrop(0, 0, 0.8, -0.25);
+    });
+
+    ui.btnToggleUI.addEventListener("click", () => {
+      const collapsed = ui.panel.classList.toggle("collapsed");
+      ui.btnToggleUI.classList.toggle("active", !collapsed);
+      ui.btnToggleUI.setAttribute("aria-expanded", String(!collapsed));
+    });
+
+    ui.selQuality.addEventListener("change", () => {
+      state.qualityMode = ui.selQuality.value;
+      if (state.qualityMode !== "auto") {
+        rebuildWaveBuffers(parseInt(state.qualityMode, 10));
+      }
+    });
+
+    let takeScreenshot = false;
+    ui.btnScreenshot.addEventListener("click", () => { takeScreenshot = true; });
+
+    ui.btnFullscreen.addEventListener("click", () => {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+      if (e.code === "Space") { e.preventDefault(); ui.btnPause.click(); }
+      else if (e.key === "r" || e.key === "R") ui.btnReset.click();
+      else if (e.key === "b" || e.key === "B") ui.btnDropBall.click();
+      else if (e.key === "u" || e.key === "U") ui.btnUnderwater.click();
+      else if (e.key === "h" || e.key === "H") ui.btnToggleUI.click();
+      else if (e.key === "f" || e.key === "F") ui.btnFullscreen.click();
+    });
+
+    // --- Resize & DPR Handling ---
+    function handleResize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2.0);
+      const w = Math.max(1, Math.floor(window.innerWidth * dpr));
+      const h = Math.max(1, Math.floor(window.innerHeight * dpr));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+        resizeScreenBuffers(w, h);
+      }
+    }
+    window.addEventListener("resize", handleResize);
+
+    // --- WebGL Context Loss Handling ---
+    canvas.addEventListener("webglcontextlost", (e) => {
+      e.preventDefault();
+      state.contextLost = true;
+      contextLostScreen.classList.add("visible");
+    });
+
+    canvas.addEventListener("webglcontextrestored", () => {
+      window.location.reload();
+    });
+
+    // --- Init & Fixed-Timestep Main Loop with Auto-Quality Scaler ---
+    rebuildWaveBuffers(512);
+    handleResize();
+    resetBodies();
+    syncUIFromState();
+    // Initial welcoming ripple
+    queueDrop(0, 0, 0.75, -0.22);
+    setTimeout(() => {
+      const hb = document.getElementById("hintBar");
+      if (hb) hb.style.opacity = "0.55";
+    }, 6000);
+
+    let lastTime = performance.now();
+    let accumulator = 0;
+    let fpsFrames = 0;
+    let fpsTimer = 0;
+    let currentFPS = 60;
+    const qualitySteps = [256, 512, 768, 1024];
+
+    function loop(now) {
+      requestAnimationFrame(loop);
+      if (state.contextLost) return;
+
+      const rawDt = Math.min((now - lastTime) * 0.001, 0.1);
+      lastTime = now;
+
+      fpsFrames++;
+      fpsTimer += rawDt;
+      if (fpsTimer >= 0.75) {
+        currentFPS = Math.round(fpsFrames / fpsTimer);
+        fpsFrames = 0;
+        fpsTimer = 0;
+        ui.fpsBadge.textContent = `${currentFPS} FPS · ${state.gridRes}²`;
+
+        // Auto quality scaler targeting ~60 FPS
+        if (state.qualityMode === "auto" && !state.paused) {
+          const curIdx = qualitySteps.indexOf(state.gridRes);
+          if (currentFPS < 46 && curIdx > 0) {
+            rebuildWaveBuffers(qualitySteps[curIdx - 1]);
+          } else if (currentFPS >= 58 && curIdx < qualitySteps.length - 1 && curIdx < 2) {
+            rebuildWaveBuffers(qualitySteps[curIdx + 1]);
+          }
+        }
+      }
+
+      if (!state.paused) {
+        accumulator += rawDt * state.timeScale;
+        let steps = 0;
+        while (accumulator >= FIXED_DT && steps < 4) {
+          stepSimulation(FIXED_DT);
+          accumulator -= FIXED_DT;
+          steps++;
+        }
+      }
+
+      updateCamera(rawDt, viewW, viewH);
+      renderFrame();
+
+      if (takeScreenshot) {
+        takeScreenshot = false;
+        const link = document.createElement("a");
+        link.download = `su-fizigi-${Date.now()}.png`;
+        link.href = canvas.toDataURL("image/png");
+        link.click();
+      }
+    }
+
+    requestAnimationFrame(loop);
+  })();
+  </script>
+</body>
+</html>
